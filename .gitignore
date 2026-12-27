@@ -1,3 +1,6 @@
+# Local image generation output. The button logo lives in assets/.
+/generated_images/
+
 # Local application state
 /app-data.json
 /.app-data-*.tmp

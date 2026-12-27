@@ -1,5 +1,7 @@
 # rpi-floating-button
 
+<img src="assets/zuko.png" alt="Zuko, a white cat with a black patch over one ear" width="96">
+
 ## Step 4 — Configure the floating button
 
 The circular button sits above fullscreen OpenDash. Drag it anywhere on screen.
@@ -9,12 +11,12 @@ prints a count. No commands run on tap.
 ### Run on Raspberry Pi OS Bookworm with labwc
 
 Leave OpenDash fullscreen. Stop any earlier test with Ctrl+C. From the repository
-on your Mac, copy both files to a test directory on the Pi. Replace the hostname
+on your Mac, copy the script, configuration and logo to the Pi. Replace the hostname
 with your usual SSH address if needed.
 
 ```sh
 ssh shuhan@raspberrypi.local 'mkdir -p ~/overlay-test'
-scp main.py config.yaml shuhan@raspberrypi.local:~/overlay-test/
+scp -r main.py config.yaml assets shuhan@raspberrypi.local:~/overlay-test/
 ssh shuhan@raspberrypi.local
 ```
 
@@ -38,7 +40,7 @@ The file contains a `button` section with these settings.
 | Setting | Meaning |
 | --- | --- |
 | `size` | Diameter in logical pixels, from 16 to 512. Default 56. |
-| `logo` | PNG or SVG path, absolute or relative to the YAML file. Defaults to the Raspberry Pi OS logo. Use `null` for three dots. |
+| `logo` | PNG or SVG path, absolute or relative to the YAML file. Defaults to `assets/zuko.png`. Use `null` for three dots. |
 | `background` | Quoted hex color, e.g. `"#F8FAFC"`. |
 | `opacity` | Opacity of the entire button, greater than 0 and up to 1. |
 | `drag_threshold` | Minimum movement in logical pixels to start a drag. Default 8. |
@@ -51,7 +53,7 @@ produce a startup error with the configuration path.
 
 ### Verify while parked
 
-1. Confirm the Raspberry Pi logo appears in a pale circle above fullscreen OpenDash.
+1. Confirm Zuko's face appears in a pale circle above fullscreen OpenDash.
 2. Tap the button twice. Expect green, then the original color, and exactly `Tap 1` and `Tap 2`
    in the SSH terminal.
 3. Drag the button to the middle and release. It should follow your finger
