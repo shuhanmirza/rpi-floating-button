@@ -1,9 +1,13 @@
 """A draggable Wayland overlay with tap feedback for testing on the Pi."""
 
+from contextlib import suppress
+import json
 import math
 import os
 from pathlib import Path
 import signal
+import sys
+from tempfile import NamedTemporaryFile
 
 
 SIZE = 56
@@ -11,22 +15,83 @@ MARGIN = 16
 DRAG_THRESHOLD = 8
 
 
+def app_data_file():
+    return Path(__file__).resolve().with_name("app-data.json")
+
+
+def read_app_data(path):
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("expected a JSON object")
+    return data
+
+
+def load_position(path):
+    try:
+        try:
+            data = read_app_data(path)
+        except FileNotFoundError:
+            # Older builds saved bare coordinates beside the script.
+            path = path.with_name("position.json")
+            data = {"position": read_app_data(path)}
+        if "position" not in data:
+            return None
+        position = data["position"]
+        x, y = position["x"], position["y"]
+        if type(x) is not int or type(y) is not int:
+            raise ValueError("expected integer coordinates")
+        return x, y
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        print(f"Ignoring saved position at {path}: {error}", file=sys.stderr)
+        return None
+
+
+def update_app_data(path, **changes):
+    """Merge top-level state fields and atomically replace the file."""
+    temp = None
+    try:
+        try:
+            data = read_app_data(path)
+        except FileNotFoundError:
+            data = {}
+        data.update(changes)
+        with NamedTemporaryFile(
+            dir=path.parent, prefix=".app-data-", suffix=".tmp", mode="w", delete=False
+        ) as temp:
+            json.dump(data, temp, indent=2)
+            temp.write("\n")
+            temp.flush()
+            os.fsync(temp.fileno())
+        os.replace(temp.name, path)
+    except (OSError, ValueError, TypeError) as error:
+        if temp is not None:
+            with suppress(OSError):
+                os.unlink(temp.name)
+        print(f"Could not save app data at {path}: {error}", file=sys.stderr)
+
+
+def save_position(path, position):
+    x, y = position
+    update_app_data(path, position={"x": x, "y": y})
+
+
 class ButtonMotion:
     """Track the button's top-left corner in logical screen pixels."""
 
-    def __init__(self):
+    def __init__(self, saved_position=None):
         self.position = (0, 0)
         self.origin = None
         self.dragging = False
-        self.moved = False
+        self.preferred = saved_position
 
     def resize(self, width, height):
         self.max_x = max(0, width - SIZE)
         self.max_y = max(0, height - SIZE)
         # Wayland may send several sizes before the first full allocation.
-        if not self.moved:
-            self.position = (self.max_x - MARGIN, MARGIN)
-        self.position = self.clamp(*self.position)
+        target = self.preferred or (self.max_x - MARGIN, MARGIN)
+        self.position = self.clamp(*target)
 
     def clamp(self, x, y):
         return (max(0, min(round(x), self.max_x)),
@@ -42,9 +107,10 @@ class ButtonMotion:
         # Once a drag starts, returning to the origin must not count as a tap.
         if not self.dragging and math.hypot(dx, dy) < DRAG_THRESHOLD:
             return
-        self.dragging = self.moved = True
+        self.dragging = True
         x, y = self.origin
         self.position = self.clamp(x + dx, y + dy)
+        self.preferred = self.position
 
     def end(self, dx, dy):
         """Apply the final offset and report whether this was a tap."""
@@ -113,7 +179,8 @@ def main():
     brush.arc(radius, radius, radius, 0, math.tau)
     brush.fill()
     circle = Gdk.cairo_region_create_from_surface(mask)
-    motion = ButtonMotion()
+    state_path = app_data_file()
+    motion = ButtonMotion(load_position(state_path))
     window.input_shape_combine_region(cairo.Region())
 
     def place_button(previous):
@@ -159,12 +226,16 @@ def main():
     def drag_end(gesture, dx, dy):
         nonlocal taps
         previous = motion.position
+        origin = motion.origin
         if motion.end(dx, dy):
             taps += 1
             window.queue_draw_area(*motion.position, SIZE, SIZE)
             print(f"Tap {taps}", flush=True)
-        elif previous != motion.position:
-            place_button(previous)
+        elif origin is not None:
+            if previous != motion.position:
+                place_button(previous)
+            if origin != motion.position:
+                save_position(state_path, motion.position)
 
     touch = Gtk.GestureDrag.new(window)
     touch.connect("drag-begin", lambda gesture, x, y: motion.begin())

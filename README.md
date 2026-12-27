@@ -1,9 +1,10 @@
 # rpi-floating-button
 
-## Step 2 — Drag the button over OpenDash
+## Step 3 — Remember the button position
 
-The 56 px circle starts in the upper-right corner. Drag it anywhere on screen.
-It stays at the release point until you restart the test. A movement of 8 logical
+The 56 px circle starts in the upper-right corner on first launch. Drag it
+anywhere on screen and release to save the new position. The next launch
+restores it, keeping the button within the screen bounds. A movement of 8 logical
 pixels starts a drag. A tap switches between raspberry red and green and prints a count.
 The three dots are a temporary test icon. No commands run on tap.
 
@@ -40,10 +41,26 @@ If several are present, select the desktop socket explicitly, for example
    outside the circle, including at the old button location.
 5. Drag to each corner. The whole circle should remain visible. Drag away
    and back in one stroke. Releasing should not count as a tap.
-6. Press Ctrl+C in the SSH terminal. The button should disappear and OpenDash
-   should continue running.
+6. Leave the button in a distinctive spot. Press Ctrl+C in the SSH terminal
+   and rerun the same Python command. The button should return to that spot.
+7. Move it again and repeat the restart to verify the most recent position wins.
 
-This test makes no changes to desktop startup or OpenDash settings.
+### Application state
 
-Run the gesture tests on any development machine with
+The overlay saves `app-data.json` beside the script. Running `~/overlay-test.py`
+saves `~/app-data.json`. Running the repository's `main.py` saves it in the
+project root, where Git ignores it. The script directory must be writable.
+
+```json
+{
+  "position": { "x": 120, "y": 200 }
+}
+```
+
+Dragging replaces only the `position` field. To reset the position, stop the
+overlay and remove that field, leaving `{}` if there is no other state.
+If `app-data.json` is absent, the overlay reads the previous `position.json`
+and saves to the new file on the next move. The old file stays untouched.
+
+Run the gesture and position tests on any development machine with
 `python3 -m unittest discover -s tests`. They do not require GTK.
