@@ -1,9 +1,9 @@
 # Restart the overlay after changing these settings.
 button:
-  size: 56                   # Diameter in logical pixels
+  size: 48                   # Diameter in logical pixels
   logo: assets/zuko.png
   background: "#F8FAFC"      # Quote hex colors in YAML
-  opacity: 0.95              # Greater than 0 and at most 1
+  opacity: 0.80              # Greater than 0 and at most 1
   drag_threshold: 8          # Movement in pixels before a drag begins
   position:
     x: null                  # null starts 16 px from the right edge
