@@ -28,6 +28,7 @@ CSS = b"""
 #dash-editor .changed { color: #ffcf82; font-weight: bold; }
 #dash-editor .primary { background: #216397; }
 #dash-editor .info { min-width: 46px; padding: 0; border-radius: 23px; color: #a1d6ff;
+                     font-family: "Liberation Serif", serif; font-style: italic;
                      font-size: 22px; font-weight: bold; }
 #dash-editor .key { padding: 0; font-size: 20px; }
 #dash-editor entry { background: #10141b; font-size: 21px; }
