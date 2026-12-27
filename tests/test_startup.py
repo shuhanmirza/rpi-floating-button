@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from autostart import configure
+import shortcut
 
 
 class StartupTests(unittest.TestCase):
@@ -40,6 +41,45 @@ class StartupTests(unittest.TestCase):
                          ["/bin/bash", str(launcher), "--autostart", "&"])
         configure(path, launcher, False)
         self.assertEqual(path.read_text(), other)
+
+    def test_desktop_shortcut_launch_and_removal(self):
+        self.checkout.mkdir()
+        project = Path(__file__).resolve().parents[1]
+        for name in ("start.sh", "shortcut.py"):
+            shutil.copy(project / name, self.checkout)
+        (self.checkout / "main.py").write_text("print('overlay launched')\n")
+        desktop = self.home / "Custom Desktop"
+        helper = self.home / "xdg-user-dir"
+        helper.write_text('#!/bin/sh\necho "$HOME/Custom Desktop"\n')
+        helper.chmod(0o755)
+        self.env["PATH"] = str(self.home) + os.pathsep + self.env["PATH"]
+
+        def install(mode):
+            subprocess.run(["python3", str(self.checkout / "shortcut.py"), mode],
+                           cwd=self.home, env=self.env, check=True, capture_output=True)
+
+        install("enable")
+        install("enable")
+        path = desktop / shortcut.FILENAME
+        self.assertEqual(list(desktop.iterdir()), [path])
+        self.assertTrue(os.access(path, os.X_OK))
+        fields = dict(line.split("=", 1) for line in path.read_text().splitlines() if "=" in line)
+        self.assertEqual(fields["Terminal"], "false")
+        self.assertEqual(fields["Icon"], str(self.checkout / "assets/zuko.png"))
+        subprocess.run(shlex.split(fields["Exec"]), cwd=desktop, env=self.env,
+                       check=True, capture_output=True, timeout=10)
+        self.assertIn("overlay launched", (self.checkout / "logs/startup.log").read_text())
+        install("disable")
+        install("disable")
+        self.assertFalse(path.exists())
+
+    def test_shortcut_preserves_unrelated_files(self):
+        path = self.home / shortcut.FILENAME
+        path.write_text("[Desktop Entry]\nName=Something else\n")
+        for enable in (True, False):
+            with self.assertRaisesRegex(ValueError, "Unmanaged shortcut"):
+                shortcut.configure(self.home, self.checkout, enable)
+        self.assertIn("Something else", path.read_text())
 
     def git(self, *args):
         subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.org",

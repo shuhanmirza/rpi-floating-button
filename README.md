@@ -60,6 +60,24 @@ Use `bash start.sh --dev` to test the update and preview the menu. Directly
 running `python3 main.py --dev` skips Git. Stop any direct test instance before
 starting the launcher. To remove the login entry, run `python3 autostart.py disable`.
 
+### Desktop shortcut
+
+From the project directory on the Pi, run this once as the desktop user
+without sudo. You can do this over SSH.
+
+```sh
+python3 shortcut.py enable
+```
+
+After choosing **Close Floating Button**, open **Floating Button** on the
+desktop to bring Zuko back. The shortcut uses Zuko's icon and runs `start.sh`
+without a terminal, with the same Git update, offline fallback and duplicate
+check as autostart. Check `logs/startup.log` if the button does not appear.
+
+Run `python3 shortcut.py disable` to remove just the shortcut. This leaves
+login startup unchanged. If you move the project, run the enable command
+again from its new directory.
+
 ### Run on Raspberry Pi OS Bookworm with labwc
 
 Leave OpenDash fullscreen. Stop any earlier test with Ctrl+C. From the repository
@@ -68,7 +86,7 @@ with your usual SSH address if needed.
 
 ```sh
 ssh shuhan@raspberrypi.local 'mkdir -p ~/overlay-test'
-scp -r main.py action_menu.py action_runner.py wifi_status.py config.yaml assets scripts shuhan@raspberrypi.local:~/overlay-test/
+scp -r main.py action_menu.py action_runner.py wifi_status.py config.yaml assets scripts start.sh autostart.py shortcut.py shuhan@raspberrypi.local:~/overlay-test/
 ssh shuhan@raspberrypi.local
 ```
 
