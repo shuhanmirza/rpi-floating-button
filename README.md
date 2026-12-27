@@ -1,9 +1,10 @@
 # rpi-floating-button
 
-## Step 1 — Test the overlay above OpenDash
+## Step 2 — Drag the button over OpenDash
 
-This first build displays a fixed 56 px circle in the upper-right corner.
-Tapping it switches between raspberry red and green and prints a tap count.
+The 56 px circle starts in the upper-right corner. Drag it anywhere on screen.
+It stays at the release point until you restart the test. A movement of 8 logical
+pixels starts a drag. A tap switches between raspberry red and green and prints a count.
 The three dots are a temporary test icon. No commands run on tap.
 
 ### Run on Raspberry Pi OS Bookworm with labwc
@@ -33,9 +34,16 @@ If several are present, select the desktop socket explicitly, for example
 1. Confirm the button appears above fullscreen OpenDash without moving its controls.
 2. Tap the button twice. Expect green, then red, and exactly `Tap 1` and `Tap 2`
    in the SSH terminal.
-3. Use OpenDash controls outside the circle. They should respond normally and
-   the button should remain visible.
-4. Press Ctrl+C in the SSH terminal. The button should disappear and OpenDash
+3. Drag the button to the middle and release. It should follow your finger
+   without changing color or logging another tap.
+4. Tap the moved button. Expect green and `Tap 3`. Check that OpenDash responds
+   outside the circle, including at the old button location.
+5. Drag to each corner. The whole circle should remain visible. Drag away
+   and back in one stroke. Releasing should not count as a tap.
+6. Press Ctrl+C in the SSH terminal. The button should disappear and OpenDash
    should continue running.
 
 This test makes no changes to desktop startup or OpenDash settings.
+
+Run the gesture tests on any development machine with
+`python3 -m unittest discover -s tests`. They do not require GTK.
