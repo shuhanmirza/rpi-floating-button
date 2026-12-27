@@ -21,6 +21,6 @@ actions:
   - name: Refresh Pi
     script: scripts/refresh.sh
     confirm: true
-  - name: Close Floating Button
+  - name: Close ZukoPi
     builtin: quit
     confirm: true

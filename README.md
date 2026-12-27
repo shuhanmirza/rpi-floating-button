@@ -8,7 +8,7 @@ The circular button sits above fullscreen OpenDash. Drag it anywhere on screen.
 Tap Zuko to open Quick Actions. Choose an action or tap × to dismiss the menu.
 Zuko returns to the same spot while the script runs in the background.
 **Start with `--dev` to preview actions without executing any scripts.**
-All four actions ask for confirmation. **Close Floating Button** exits just the
+All four actions ask for confirmation. **Close ZukoPi** exits just the
 overlay for this session. The × in the header dismisses the menu.
 
 ### Wi-Fi information
@@ -69,7 +69,7 @@ without sudo. You can do this over SSH.
 python3 shortcut.py enable
 ```
 
-After choosing **Close Floating Button**, open **Floating Button** on the
+After choosing **Close ZukoPi**, open **ZukoPi** on the
 desktop to bring Zuko back. The shortcut uses Zuko's icon and runs `start.sh`
 without a terminal, with the same Git update, offline fallback and duplicate
 check as autostart. Check `logs/startup.log` if the button does not appear.
@@ -137,7 +137,7 @@ actions:
   - name: Refresh Pi
     script: scripts/refresh.sh
     confirm: true
-  - name: Close Floating Button
+  - name: Close ZukoPi
     builtin: quit
     confirm: true
 ```
@@ -154,7 +154,7 @@ the selection. Set `confirm: true` to require a second tap.
 | Close Dash | Sends TERM only to the user's matching `~/dash/bin/dash` process and waits up to five seconds. |
 | Restart Dash | Runs the close script, then launches `~/dash/bin/dash` from `~/dash`. It also works when OpenDash is closed. |
 | Refresh Pi | Runs `apt-get update -y`, `upgrade -y`, `dist-upgrade -y`, `autoremove -y` and `autoclean` in order. Stops on the first failed command. |
-| Close Floating Button | Calls GTK's quit function in this instance. Leaves Dash running and keeps automatic startup enabled. |
+| Close ZukoPi | Calls GTK's quit function in this instance. Leaves Dash running and keeps automatic startup enabled. |
 
 If a service automatically relaunches OpenDash, adjust the close and restart
 scripts to use that service before testing them. The included scripts assume
@@ -186,7 +186,7 @@ package output to that terminal.
 5. Confirm Close Dash and verify that Zuko remains visible. Confirm Restart Dash
    to relaunch OpenDash. Check that Dash output goes to its log and the overlay
    terminal stays clear. Confirm Refresh Pi only when ready to update packages.
-6. Confirm Close Floating Button. Zuko should disappear while Dash keeps running.
+6. Confirm Close ZukoPi. Zuko should disappear while Dash keeps running.
 
 ### Application state
 

@@ -64,6 +64,7 @@ class StartupTests(unittest.TestCase):
         self.assertEqual(list(desktop.iterdir()), [path])
         self.assertTrue(os.access(path, os.X_OK))
         fields = dict(line.split("=", 1) for line in path.read_text().splitlines() if "=" in line)
+        self.assertEqual(fields["Name"], "ZukoPi")
         self.assertEqual(fields["Terminal"], "false")
         self.assertEqual(fields["Icon"], str(self.checkout / "assets/zuko.png"))
         subprocess.run(shlex.split(fields["Exec"]), cwd=desktop, env=self.env,

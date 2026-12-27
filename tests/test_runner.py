@@ -30,9 +30,9 @@ class RunnerTests(unittest.TestCase):
                 parse_actions([self.item | change], self.root)
 
     def test_quit_is_a_builtin_without_a_script(self):
-        item = {"name": "Close Floating Button", "builtin": "quit", "confirm": True}
+        item = {"name": "Close ZukoPi", "builtin": "quit", "confirm": True}
         self.assertEqual(parse_actions([item], self.root),
-                         (Action("Close Floating Button", confirm=True, builtin="quit"),))
+                         (Action("Close ZukoPi", confirm=True, builtin="quit"),))
         for change in ({"script": self.item["script"]}, {"builtin": "invalid"}):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 parse_actions([item | change], self.root)

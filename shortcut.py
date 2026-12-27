@@ -1,4 +1,4 @@
-"""Install or remove the current user's Floating Button desktop shortcut."""
+"""Install or remove the current user's ZukoPi desktop shortcut."""
 
 import argparse
 from pathlib import Path
@@ -34,7 +34,7 @@ def desktop_entry(root):
     icon = str(root / "assets" / "zuko.png").replace("\\", "\\\\")
     return f"""[Desktop Entry]
 Type=Application
-Name=Floating Button
+Name=ZukoPi
 Comment=Open Zuko's Quick Actions overlay
 Exec=/bin/bash "{launcher}" --autostart
 Icon={icon}
