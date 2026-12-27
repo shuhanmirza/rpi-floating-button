@@ -225,9 +225,10 @@ def render_buttons(config):
 
     size = config.size
     radius = size / 2
+    inset = 2  # Keep a thin rim around the logo for tap feedback.
     logo = None
     if config.logo is not None:
-        side = round(size * 0.68)
+        side = size - 2 * inset
         try:
             logo = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(config.logo), side, side, True)
         except GLib.Error as error:
@@ -241,10 +242,13 @@ def render_buttons(config):
         cr.fill()
         ink = 0.1 if sum(rgb) > 1.5 else 1.0
         cr.set_source_rgba(ink, ink, ink, 0.32)
-        cr.arc(radius, radius, radius - 1, 0, math.tau)
-        cr.set_line_width(2)
+        cr.arc(radius, radius, radius - 0.5, 0, math.tau)
+        cr.set_line_width(1)
         cr.stroke()
         if logo is not None:
+            # Keep opaque image corners inside the circular touch target.
+            cr.arc(radius, radius, radius - inset, 0, math.tau)
+            cr.clip()
             x = (size - logo.get_width()) // 2
             y = (size - logo.get_height()) // 2
             Gdk.cairo_set_source_pixbuf(cr, logo, x, y)
