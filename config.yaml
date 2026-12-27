@@ -1,0 +1,11 @@
+# Restart the overlay after changing these settings.
+button:
+  size: 56                   # Diameter in logical pixels
+  logo: /usr/share/raspberrypi-artwork/raspberry-pi-logo.png
+  background: "#F8FAFC"      # Quote hex colors in YAML
+  opacity: 0.95              # Greater than 0 and at most 1
+  drag_threshold: 8          # Movement in pixels before a drag begins
+  position:
+    x: null                  # null starts 16 px from the right edge
+    y: 16                    # Distance from the top edge
+    remember: true           # Restore the last drag instead of x and y

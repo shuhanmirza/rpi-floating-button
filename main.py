@@ -1,10 +1,12 @@
 """A draggable Wayland overlay with tap feedback for testing on the Pi."""
 
 from contextlib import suppress
+from dataclasses import dataclass
 import json
 import math
 import os
 from pathlib import Path
+import re
 import signal
 import sys
 from tempfile import NamedTemporaryFile
@@ -13,6 +15,79 @@ from tempfile import NamedTemporaryFile
 SIZE = 56
 MARGIN = 16
 DRAG_THRESHOLD = 8
+
+
+@dataclass(frozen=True)
+class ButtonConfig:
+    size: int = SIZE
+    logo: Path | None = None
+    background: str = "#C21047"
+    opacity: float = 1.0
+    drag_threshold: int = DRAG_THRESHOLD
+    x: int | None = None
+    y: int = MARGIN
+    remember: bool = True
+
+
+def load_config(path):
+    """Read button settings once at startup, relative to the script."""
+    defaults = ButtonConfig()
+    if not path.exists():
+        print(f"No {path}. Using built-in button defaults.", file=sys.stderr)
+        return defaults
+
+    try:
+        import yaml
+    except ImportError:
+        raise SystemExit("Install PyYAML with sudo apt install python3-yaml") from None
+
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as error:
+        raise ValueError(f"invalid YAML: {error}") from error
+    if data is None:
+        return defaults
+    if not isinstance(data, dict) or not isinstance(data.get("button"), dict):
+        raise ValueError("expected a button mapping")
+    button = data["button"]
+    position = button.get("position", {})
+    if not isinstance(position, dict):
+        raise ValueError("button.position must be a mapping")
+    for section, fields, prefix in (
+        (button, {"size", "logo", "background", "opacity", "drag_threshold", "position"}, "button"),
+        (position, {"x", "y", "remember"}, "button.position"),
+    ):
+        for key in section:
+            if key not in fields:
+                raise ValueError(f"unknown setting {prefix}.{key}")
+
+    size = button.get("size", defaults.size)
+    threshold = button.get("drag_threshold", defaults.drag_threshold)
+    opacity = button.get("opacity", defaults.opacity)
+    color = button.get("background", defaults.background)
+    logo = button.get("logo")
+    x, y = position.get("x"), position.get("y", defaults.y)
+    remember = position.get("remember", defaults.remember)
+    if type(size) is not int or not 16 <= size <= 512:
+        raise ValueError("button.size must be an integer from 16 to 512")
+    if type(threshold) is not int or threshold < 1:
+        raise ValueError("button.drag_threshold must be a positive integer")
+    if type(opacity) not in (int, float) or not 0 < opacity <= 1:
+        raise ValueError("button.opacity must be greater than 0 and at most 1")
+    if not isinstance(color, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
+        raise ValueError('button.background must be a quoted color like "#F8FAFC"')
+    if logo is not None:
+        if not isinstance(logo, str) or not logo.strip():
+            raise ValueError("button.logo must be a path or null")
+        logo = path.parent / Path(logo).expanduser()
+    if (x is not None and type(x) is not int) or type(y) is not int:
+        raise ValueError("button.position needs integer coordinates or null for x")
+    if type(remember) is not bool:
+        raise ValueError("button.position.remember must be true or false")
+    return ButtonConfig(
+        size=size, logo=logo, background=color, opacity=opacity,
+        drag_threshold=threshold, x=x, y=y, remember=remember,
+    )
 
 
 def app_data_file():
@@ -80,17 +155,19 @@ def save_position(path, position):
 class ButtonMotion:
     """Track the button's top-left corner in logical screen pixels."""
 
-    def __init__(self, saved_position=None):
+    def __init__(self, saved_position=None, config=ButtonConfig()):
+        self.config = config
         self.position = (0, 0)
         self.origin = None
         self.dragging = False
-        self.preferred = saved_position
+        self.preferred = saved_position if config.remember else None
 
     def resize(self, width, height):
-        self.max_x = max(0, width - SIZE)
-        self.max_y = max(0, height - SIZE)
+        self.max_x = max(0, width - self.config.size)
+        self.max_y = max(0, height - self.config.size)
         # Wayland may send several sizes before the first full allocation.
-        target = self.preferred or (self.max_x - MARGIN, MARGIN)
+        x = self.max_x - MARGIN if self.config.x is None else self.config.x
+        target = self.preferred or (x, self.config.y)
         self.position = self.clamp(*target)
 
     def clamp(self, x, y):
@@ -105,7 +182,7 @@ class ButtonMotion:
         if self.origin is None:
             return
         # Once a drag starts, returning to the origin must not count as a tap.
-        if not self.dragging and math.hypot(dx, dy) < DRAG_THRESHOLD:
+        if not self.dragging and math.hypot(dx, dy) < self.config.drag_threshold:
             return
         self.dragging = True
         x, y = self.origin
@@ -141,7 +218,56 @@ def select_display():
     os.environ["WAYLAND_DISPLAY"] = sockets[0]
 
 
+def render_buttons(config):
+    """Cache both tap states so dragging never reloads or rescales the logo."""
+    import cairo
+    from gi.repository import Gdk, GdkPixbuf, GLib
+
+    size = config.size
+    radius = size / 2
+    logo = None
+    if config.logo is not None:
+        side = round(size * 0.68)
+        try:
+            logo = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(config.logo), side, side, True)
+        except GLib.Error as error:
+            print(f"Using dots instead of {config.logo}: {error}", file=sys.stderr)
+
+    def render(rgb):
+        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
+        cr = cairo.Context(surface)
+        cr.arc(radius, radius, radius, 0, math.tau)
+        cr.set_source_rgb(*rgb)
+        cr.fill()
+        ink = 0.1 if sum(rgb) > 1.5 else 1.0
+        cr.set_source_rgba(ink, ink, ink, 0.32)
+        cr.arc(radius, radius, radius - 1, 0, math.tau)
+        cr.set_line_width(2)
+        cr.stroke()
+        if logo is not None:
+            x = (size - logo.get_width()) // 2
+            y = (size - logo.get_height()) // 2
+            Gdk.cairo_set_source_pixbuf(cr, logo, x, y)
+            cr.paint()
+        else:
+            cr.set_source_rgb(ink, ink, ink)
+            for offset in (-0.18, 0, 0.18):
+                cr.arc(radius + size * offset, radius, size * 0.055, 0, math.tau)
+                cr.fill()
+        return surface
+
+    rgb = tuple(int(config.background[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    return render(rgb), render((0.0, 0.48, 0.35))
+
+
 def main():
+    config_path = Path(__file__).resolve().with_name("config.yaml")
+    try:
+        config = load_config(config_path)
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"{config_path}: {error}") from None
+    size = config.size
+
     # GTK chooses its display at import time.
     select_display()
     import cairo
@@ -149,6 +275,7 @@ def main():
 
     gi.require_version("Gtk", "3.0")
     gi.require_version("Gdk", "3.0")
+    gi.require_version("GdkPixbuf", "2.0")
     gi.require_version("GtkLayerShell", "0.1")
     from gi.repository import Gdk, GLib, Gtk, GtkLayerShell
 
@@ -172,15 +299,12 @@ def main():
                  GtkLayerShell.Edge.LEFT, GtkLayerShell.Edge.RIGHT):
         GtkLayerShell.set_anchor(window, edge, True)
 
-    # Use the same circle for painting and hit testing, leaving corners free.
-    radius = SIZE / 2
-    mask = cairo.ImageSurface(cairo.FORMAT_A8, SIZE, SIZE)
-    brush = cairo.Context(mask)
-    brush.arc(radius, radius, radius, 0, math.tau)
-    brush.fill()
-    circle = Gdk.cairo_region_create_from_surface(mask)
+    # Derive hit testing before applying opacity, even for faint buttons.
+    buttons = render_buttons(config)
+    circle = Gdk.cairo_region_create_from_surface(buttons[0])
     state_path = app_data_file()
-    motion = ButtonMotion(load_position(state_path))
+    saved = load_position(state_path) if config.remember else None
+    motion = ButtonMotion(saved, config)
     window.input_shape_combine_region(cairo.Region())
 
     def place_button(previous):
@@ -188,8 +312,8 @@ def main():
         region.translate(*motion.position)
         window.input_shape_combine_region(region)
         # Repaint only the old and new locations on the transparent surface.
-        window.queue_draw_area(*previous, SIZE, SIZE)
-        window.queue_draw_area(*motion.position, SIZE, SIZE)
+        window.queue_draw_area(*previous, size, size)
+        window.queue_draw_area(*motion.position, size, size)
 
     def resized(widget, allocation):
         previous = motion.position
@@ -202,19 +326,8 @@ def main():
         cr.set_operator(cairo.OPERATOR_CLEAR)
         cr.paint()
         cr.set_operator(cairo.OPERATOR_OVER)
-        cr.translate(*motion.position)
-        if taps % 2:
-            cr.set_source_rgb(0.0, 0.48, 0.35)
-        else:
-            cr.set_source_rgb(0.76, 0.06, 0.28)
-        cr.mask_surface(mask, 0, 0)
-        cr.set_source_rgb(1, 1, 1)
-        cr.arc(radius, radius, radius - 1, 0, math.tau)
-        cr.set_line_width(2)
-        cr.stroke()
-        for offset in (-10, 0, 10):
-            cr.arc(radius + offset, radius, 3, 0, math.tau)
-            cr.fill()
+        cr.set_source_surface(buttons[taps % 2], *motion.position)
+        cr.paint_with_alpha(config.opacity)
         return True
 
     def drag_update(gesture, dx, dy):
@@ -229,12 +342,12 @@ def main():
         origin = motion.origin
         if motion.end(dx, dy):
             taps += 1
-            window.queue_draw_area(*motion.position, SIZE, SIZE)
+            window.queue_draw_area(*motion.position, size, size)
             print(f"Tap {taps}", flush=True)
         elif origin is not None:
             if previous != motion.position:
                 place_button(previous)
-            if origin != motion.position:
+            if config.remember and origin != motion.position:
                 save_position(state_path, motion.position)
 
     touch = Gtk.GestureDrag.new(window)
