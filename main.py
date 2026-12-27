@@ -1,5 +1,6 @@
 """A draggable Wayland button and touch action menu for the Pi."""
 
+import argparse
 from contextlib import suppress
 from dataclasses import dataclass
 import json
@@ -11,7 +12,8 @@ import signal
 import sys
 from tempfile import NamedTemporaryFile
 
-from action_menu import build_menu, menu_size, parse_actions
+from action_menu import build_menu, menu_size
+from action_runner import Action, parse_actions, run_action
 
 
 SIZE = 56
@@ -34,7 +36,7 @@ class ButtonConfig:
 @dataclass(frozen=True)
 class AppConfig:
     button: ButtonConfig = ButtonConfig()
-    actions: tuple[str, ...] = ()
+    actions: tuple[Action, ...] = ()
 
 
 def load_config(path):
@@ -56,7 +58,7 @@ def load_config(path):
         return AppConfig()
     if not isinstance(data, dict) or not isinstance(data.get("button"), dict):
         raise ValueError("expected a button mapping")
-    return AppConfig(parse_button(path, data["button"]), parse_actions(data.get("actions", [])))
+    return AppConfig(parse_button(path, data["button"]), parse_actions(data.get("actions", []), path.parent))
 
 
 def parse_button(path, button):
@@ -287,6 +289,9 @@ def overlay_window(title):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dev", action="store_true", help="Preview selections without running scripts")
+    args = parser.parse_args()
     config_path = Path(__file__).resolve().with_name("config.yaml")
     try:
         app = load_config(config_path)
@@ -328,7 +333,11 @@ def main():
 
     # With no anchors, labwc centers this separate, touch-only layer surface.
     menu = overlay_window("Quick Actions")
-    build_menu(menu, app.actions)
+
+    def launch(action):
+        run_action(action, config_path.parent, dev=args.dev, schedule=GLib.timeout_add)
+
+    build_menu(menu, app.actions, launch, dev=args.dev)
 
     def place_button(previous):
         if menu.get_visible():
@@ -390,7 +399,8 @@ def main():
     window.connect("destroy", Gtk.main_quit)
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, Gtk.main_quit)
     window.show_all()
-    print(f"Testing on {os.environ['WAYLAND_DISPLAY']}. Press Ctrl+C to stop.", flush=True)
+    mode = "Preview only" if args.dev else "Scripts enabled"
+    print(f"{mode} on {os.environ['WAYLAND_DISPLAY']}. Press Ctrl+C to stop.", flush=True)
     Gtk.main()
 
 

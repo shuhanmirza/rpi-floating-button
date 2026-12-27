@@ -5,18 +5,6 @@ ROW_HEIGHT = 60
 MENU_WIDTH = 340
 
 
-def parse_actions(items):
-    if not isinstance(items, list):
-        raise ValueError("actions must be a list")
-    names = []
-    for index, item in enumerate(items):
-        name = item.get("name") if isinstance(item, dict) else None
-        if not isinstance(name, str) or not name.strip():
-            raise ValueError(f"actions[{index}].name must be a nonempty string")
-        names.append(name.strip())
-    return tuple(names)
-
-
 def menu_size(width, height, count):
     """Fit short lists to their contents and leave room around long lists."""
     content_height = HEADER_HEIGHT + ROW_HEIGHT * max(1, count) + 12
@@ -47,6 +35,9 @@ MENU_CSS = b"""
 }
 #quick-actions button:hover { background: #354050; }
 #quick-actions button:active { background: #435d79; }
+#quick-actions #confirm { background: #a93243; }
+#quick-actions #confirm:active { background: #812536; }
+#quick-actions .question { font-size: 18px; }
 #quick-actions #dismiss { padding: 0; font-size: 28px; border-radius: 24px; }
 #quick-actions scrollbar.vertical { background: transparent; }
 /* Keep the arrow buttons square without the action rows' side padding. */
@@ -66,7 +57,7 @@ MENU_CSS = b"""
 """
 
 
-def build_menu(window, actions):
+def build_menu(window, actions, launch, *, dev=False):
     from gi.repository import Gtk, Pango
 
     window.set_name("quick-actions")
@@ -86,7 +77,7 @@ def build_menu(window, actions):
     # Keep the entire header outside the scrolling viewport.
     header = Gtk.Box()
     header.set_size_request(-1, HEADER_HEIGHT)
-    title = Gtk.Label(label="Quick Actions", xalign=0)
+    title = Gtk.Label(label="Preview" if dev else "Quick Actions", xalign=0)
     title.get_style_context().add_class("heading")
     title.set_margin_start(6)
     title.set_ellipsize(Pango.EllipsizeMode.END)
@@ -100,26 +91,68 @@ def build_menu(window, actions):
     header.pack_end(close, False, False, 0)
     panel.pack_start(header, False, False, 0)
 
+    pages = Gtk.Stack()
+    pages.set_homogeneous(False)
+    panel.pack_start(pages, True, True, 0)
     scroll = Gtk.ScrolledWindow()
     scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
     scroll.set_kinetic_scrolling(True)
     scroll.set_capture_button_press(True)
     scroll.set_overlay_scrolling(False)
-    panel.pack_start(scroll, True, True, 0)
+    pages.add_named(scroll, "list")
     rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
     scroll.add(rows)
 
-    def select(button, name):
-        print(f"Selected: {name}", flush=True)
-        window.hide()
+    # Keep confirmation on the same layer so fullscreen OpenDash cannot cover it.
+    prompt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+    prompt.set_valign(Gtk.Align.CENTER)
+    question = Gtk.Label()
+    question.set_ellipsize(Pango.EllipsizeMode.END)
+    question.get_style_context().add_class("question")
+    prompt.pack_start(question, False, False, 0)
+    choices = Gtk.Box(spacing=8, homogeneous=True)
+    cancel = Gtk.Button(label="Cancel")
+    confirm = Gtk.Button(label="Preview" if dev else "Confirm")
+    confirm.set_name("confirm")
+    for choice in (cancel, confirm):
+        choice.set_size_request(-1, 48)
+        choices.pack_start(choice, True, True, 0)
+    prompt.pack_start(choices, False, False, 0)
+    pages.add_named(prompt, "confirm")
+    pending = None
 
-    for name in actions:
+    def reset(widget):
+        nonlocal pending
+        pending = None
+        pages.set_visible_child_name("list")
+
+    def accept(button):
+        action = pending
+        if action is not None:
+            window.hide()
+            launch(action)
+
+    cancel.connect("clicked", reset)
+    confirm.connect("clicked", accept)
+    window.connect("hide", reset)
+
+    def select(button, action):
+        nonlocal pending
+        if action.confirm:
+            pending = action
+            question.set_text(f"{action.name}?")
+            pages.set_visible_child_name("confirm")
+            return
+        window.hide()
+        launch(action)
+
+    for action in actions:
         row = Gtk.Button()
         row.set_size_request(-1, ROW_HEIGHT - 6)
-        label = Gtk.Label(label=name, xalign=0)
+        label = Gtk.Label(label=action.name, xalign=0)
         label.set_ellipsize(Pango.EllipsizeMode.END)
         row.add(label)
-        row.connect("clicked", select, name)
+        row.connect("clicked", select, action)
         rows.pack_start(row, False, False, 0)
 
     if not actions:

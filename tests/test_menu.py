@@ -1,9 +1,8 @@
-from contextlib import redirect_stdout
-from io import StringIO
 from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
 
+from action_runner import Action
 from action_menu import HEADER_HEIGHT, ROW_HEIGHT, build_menu, menu_size
 
 
@@ -18,17 +17,20 @@ class MenuTests(unittest.TestCase):
         self.assertLess(menu_size(800, 480, 2)[1], 360)
         self.assertEqual(menu_size(800, 480, 0), menu_size(800, 480, 1))
 
-    def test_fixed_header_and_preview_callbacks(self):
+    def test_fixed_header_and_confirmation_callbacks(self):
         # Exercise the event connections without requiring a Wayland display.
         gtk = MagicMock()
         panel, header, rows = MagicMock(), MagicMock(), MagicMock()
-        gtk.Box.side_effect = [panel, header, rows]
+        gtk.Box.side_effect = [panel, header, rows, MagicMock(), MagicMock()]
         close, first, last = MagicMock(), MagicMock(), MagicMock()
-        gtk.Button.side_effect = [close, first, last]
+        cancel, confirm = MagicMock(), MagicMock()
+        gtk.Button.side_effect = [close, cancel, confirm, first, last]
+        actions = (Action("Preview only"), Action("Restart Pi", "scripts/reboot.sh", True))
+        launch = MagicMock()
         window = MagicMock()
         repository = SimpleNamespace(Gtk=gtk, Pango=MagicMock())
         with patch.dict("sys.modules", {"gi": MagicMock(), "gi.repository": repository}):
-            build_menu(window, ("Open Terminal", "Shut Down"))
+            build_menu(window, actions, launch)
 
         scroll = gtk.ScrolledWindow.return_value
         header.pack_end.assert_called_once_with(close, False, False, 0)
@@ -37,12 +39,28 @@ class MenuTests(unittest.TestCase):
         scroll.set_kinetic_scrolling.assert_called_once_with(True)
         scroll.set_capture_button_press.assert_called_once_with(True)
 
-        for button, output in [(close, ""), (first, "Selected: Open Terminal\n"),
-                               (last, "Selected: Shut Down\n")]:
-            window.hide.reset_mock()
+        def click(button):
             signal, callback, *args = button.connect.call_args.args
             self.assertEqual(signal, "clicked")
-            with redirect_stdout(StringIO()) as log:
-                callback(button, *args)
-            self.assertEqual(log.getvalue(), output)
-            window.hide.assert_called_once_with()
+            callback(button, *args)
+
+        window.hide.side_effect = lambda: window.connect.call_args.args[1](window)
+        page = gtk.Stack.return_value.set_visible_child_name
+        click(last)
+        page.assert_called_with("confirm")
+        window.hide.assert_not_called()
+        click(cancel)
+        page.assert_called_with("list")
+        click(confirm)
+        click(last)
+        click(close)
+        click(confirm)
+        launch.assert_not_called()
+
+        click(last)
+        click(confirm)
+        click(confirm)
+        launch.assert_called_once_with(actions[1])
+        launch.reset_mock()
+        click(first)
+        launch.assert_called_once_with(actions[0])

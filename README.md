@@ -2,13 +2,13 @@
 
 <img src="assets/zuko.png" alt="Zuko, a white cat with a black patch over one ear" width="96">
 
-## Step 5 — Test the Quick Actions menu
+## Step 6 — Run scripts from Quick Actions
 
 The circular button sits above fullscreen OpenDash. Drag it anywhere on screen.
-Tap Zuko to open a centered, scrollable list. Tap × to dismiss it, or select
-a row to print its name in the terminal and close the menu. The button returns
-to its previous position. **This preview runs no commands**, including restart
-and shutdown.
+Tap Zuko to open Quick Actions. Choose an action or tap × to dismiss the menu.
+Zuko returns to the same spot while the script runs in the background.
+**Start with `--dev` to preview actions without executing any scripts.**
+All three actions ask for confirmation in normal mode.
 
 ### Run on Raspberry Pi OS Bookworm with labwc
 
@@ -18,7 +18,7 @@ with your usual SSH address if needed.
 
 ```sh
 ssh shuhan@raspberrypi.local 'mkdir -p ~/overlay-test'
-scp -r main.py action_menu.py config.yaml assets shuhan@raspberrypi.local:~/overlay-test/
+scp -r main.py action_menu.py action_runner.py config.yaml assets scripts shuhan@raspberrypi.local:~/overlay-test/
 ssh shuhan@raspberrypi.local
 ```
 
@@ -26,13 +26,13 @@ On the Pi, install the dependencies once and run as the desktop user.
 
 ```sh
 sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 python3-yaml librsvg2-common
-/usr/bin/python3 ~/overlay-test/main.py
+/usr/bin/python3 ~/overlay-test/main.py --dev
 ```
 
-If you already have the project on the Pi, run `/usr/bin/python3 main.py` from
+If you already have the project on the Pi, run `/usr/bin/python3 main.py --dev` from
 its directory instead. The program detects a single Wayland socket over SSH.
 If several are present, select the desktop socket explicitly, for example
-`WAYLAND_DISPLAY=wayland-0 /usr/bin/python3 ~/overlay-test/main.py`.
+`WAYLAND_DISPLAY=wayland-0 /usr/bin/python3 ~/overlay-test/main.py --dev`.
 
 ### Button settings
 
@@ -55,28 +55,48 @@ produce a startup error with the configuration path.
 
 ### Menu items
 
-The top-level `actions` list in `config.yaml` controls the order of the rows.
-Each entry needs a nonempty name. Edit the list and restart the overlay to
-change the menu. An empty list shows “No actions configured” and the close button.
+The top-level `actions` list in `config.yaml` sets the row order. Add each
+trusted Bash script under `scripts/`, then restart the overlay after editing YAML.
 
 ```yaml
 actions:
-  - name: Open Terminal
-  - name: Close OpenDash
-  - name: Open File Manager
+  - name: Close Dash
+    script: scripts/close-opendash.sh
+    confirm: true
+  - name: Restart Dash
+    script: scripts/restart-opendash.sh
+    confirm: true
+  - name: Restart Pi
+    script: scripts/reboot.sh
+    confirm: true
 ```
+
+The runner passes the file path directly to `/bin/bash` with the project root
+as the working directory. Scripts run as the desktop user and inherit the
+terminal for output and errors. They must not require terminal input.
+The overlay checks that each path resolves to a regular `.sh` file inside
+`scripts/` at startup and again on selection. A name without a script only logs
+the selection. Set `confirm: true` to require a second tap.
+
+| Menu action | Command or requirement |
+| --- | --- |
+| Close Dash | Sends TERM only to the user's matching `~/dash/bin/dash` process and waits up to five seconds. |
+| Restart Dash | Runs the close script, then launches `~/dash/bin/dash` from `~/dash`. It also works when OpenDash is closed. |
+| Restart Pi | Uses `systemctl reboot` with existing session permissions. SSH sessions may lack permission. |
+
+If a service automatically relaunches OpenDash, adjust the close and restart
+scripts to use that service before testing them. The included scripts assume
+a directly launched application. Run the overlay without sudo.
 
 ### Verify while parked
 
-1. Drag Zuko to the middle of the screen. Releasing should leave the menu closed.
-2. Tap Zuko. The button should disappear and Quick Actions should open in the center.
-3. Swipe from the first row to the last. The header and × should stay fixed.
-   Scrolling should never log a selection.
-4. Tap ×. The button should reappear where you left it, with no selection logged.
-5. Reopen the menu and tap Open Terminal. Expect exactly one `Selected: Open Terminal`
-   in the SSH terminal. The menu should close without launching anything.
-6. Check that OpenDash responds outside the button. Restart the overlay and
-   verify Zuko returns to the saved position.
+1. With `--dev`, tap Zuko. Check that the header reads **Preview**.
+2. Choose Restart Pi and tap Cancel. The list should return without logging a launch.
+3. Preview each of the three actions. Check the script paths in the SSH terminal.
+   OpenDash and the Pi should keep running.
+4. Stop with Ctrl+C. Run `/usr/bin/python3 ~/overlay-test/main.py` for live actions.
+5. Confirm Close Dash and verify that Zuko remains visible. Confirm Restart Dash
+   to relaunch OpenDash. Only confirm Restart Pi when you intend to reboot.
 
 ### Application state
 

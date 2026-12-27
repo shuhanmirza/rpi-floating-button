@@ -73,7 +73,7 @@ button:
         self.path.write_text("button: {}")
         self.assertEqual(load_config(self.path).actions, ())
         self.path.write_text("button: {}\nactions:\n  - name: Terminal\n  - name: '  Wi-Fi  '")
-        self.assertEqual(load_config(self.path).actions, ("Terminal", "Wi-Fi"))
+        self.assertEqual([a.name for a in load_config(self.path).actions], ["Terminal", "Wi-Fi"])
 
     def test_invalid_actions_point_to_yaml_entry(self):
         for value in ("null", "{}", "false"):
