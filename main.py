@@ -335,6 +335,12 @@ def main():
     menu = overlay_window("Quick Actions")
 
     def launch(action):
+        if action.builtin == "quit":
+            if args.dev:
+                print(f"[dev] {action.name} -> quit", flush=True)
+            else:
+                Gtk.main_quit()
+            return
         run_action(action, config_path.parent, dev=args.dev, schedule=GLib.timeout_add)
 
     build_menu(menu, app.actions, launch, dev=args.dev)

@@ -2,13 +2,51 @@
 
 <img src="assets/zuko.png" alt="Zuko, a white cat with a black patch over one ear" width="96">
 
-## Step 6 — Run scripts from Quick Actions
+## Quick Actions and automatic startup
 
 The circular button sits above fullscreen OpenDash. Drag it anywhere on screen.
 Tap Zuko to open Quick Actions. Choose an action or tap × to dismiss the menu.
 Zuko returns to the same spot while the script runs in the background.
 **Start with `--dev` to preview actions without executing any scripts.**
-All three actions ask for confirmation in normal mode.
+All four actions ask for confirmation. **Close Floating Button** exits just the
+overlay for this session. The × in the header dismisses the menu.
+
+### Start on boot with labwc
+
+Use the Pi's desktop account without sudo. For automatic updates, run these
+commands in the Git checkout on the Pi after the changes are available on its
+upstream branch. If you already have a clone, use its current location.
+
+```sh
+git pull --ff-only
+python3 autostart.py enable
+```
+
+For a fresh checkout, first run the following with a Git account that can read
+the repository and install the dependencies listed below.
+
+```sh
+git clone --branch develop git@github.com:shuhanmirza/rpi-floating-button.git
+cd rpi-floating-button
+```
+
+The installer adds one background command to the user's
+`~/.config/labwc/autostart` (or the configured XDG equivalent). It preserves
+other startup commands. It takes effect at the next desktop login. Starting on
+boot requires desktop auto-login, as the overlay needs a Wayland session.
+
+At each launch, `start.sh` tries a noninteractive fast-forward pull of the
+current branch's upstream before running `main.py`. It starts the local copy
+if Git is unavailable, the update conflicts, or the network times out after
+10 seconds. It never resets the checkout or stashes edits. Check
+`logs/startup.log` for the latest autostart output. The Pi needs Git credentials
+that work without a prompt. A directory copied with SCP can start locally but
+has no Git history to pull.
+
+To reopen the overlay after closing it, run `bash start.sh` from the checkout.
+Use `bash start.sh --dev` to test the update and preview the menu. Directly
+running `python3 main.py --dev` skips Git. Stop any direct test instance before
+starting the launcher. To remove the login entry, run `python3 autostart.py disable`.
 
 ### Run on Raspberry Pi OS Bookworm with labwc
 
@@ -25,7 +63,7 @@ ssh shuhan@raspberrypi.local
 On the Pi, install the dependencies once and run as the desktop user.
 
 ```sh
-sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 python3-yaml librsvg2-common
+sudo apt install git util-linux coreutils python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 python3-yaml librsvg2-common
 /usr/bin/python3 ~/overlay-test/main.py --dev
 ```
 
@@ -66,8 +104,11 @@ actions:
   - name: Restart Dash
     script: scripts/restart-opendash.sh
     confirm: true
-  - name: Restart Pi
-    script: scripts/reboot.sh
+  - name: Refresh Pi
+    script: scripts/refresh.sh
+    confirm: true
+  - name: Close Floating Button
+    builtin: quit
     confirm: true
 ```
 
@@ -82,21 +123,38 @@ the selection. Set `confirm: true` to require a second tap.
 | --- | --- |
 | Close Dash | Sends TERM only to the user's matching `~/dash/bin/dash` process and waits up to five seconds. |
 | Restart Dash | Runs the close script, then launches `~/dash/bin/dash` from `~/dash`. It also works when OpenDash is closed. |
-| Restart Pi | Uses `systemctl reboot` with existing session permissions. SSH sessions may lack permission. |
+| Refresh Pi | Runs `apt-get update -y`, `upgrade -y`, `dist-upgrade -y`, `autoremove -y` and `autoclean` in order. Stops on the first failed command. |
+| Close Floating Button | Calls GTK's quit function in this instance. Leaves Dash running and keeps automatic startup enabled. |
 
 If a service automatically relaunches OpenDash, adjust the close and restart
 scripts to use that service before testing them. The included scripts assume
 a directly launched application. Run the overlay without sudo.
 
+### Logs and updates
+
+Restart Dash sends OpenDash's standard output and errors to `logs/opendash.log`.
+Refresh Pi writes package output to `logs/refresh.log`. Each action replaces
+its log on the next run. To follow a log from the project directory, use
+`tail -f logs/opendash.log` or `tail -f logs/refresh.log`.
+
+**Refresh Pi can install and remove packages.** Keep the Pi powered until
+the update finishes. The script uses `flock` to prevent overlapping runs and
+does not request a reboot. The overlay uses `sudo -n` because it has no input
+terminal. If the log says a password is required, run `bash scripts/refresh.sh`
+directly in an interactive SSH session to enter it. The manual run prints
+package output to that terminal.
+
 ### Verify while parked
 
 1. With `--dev`, tap Zuko. Check that the header reads **Preview**.
-2. Choose Restart Pi and tap Cancel. The list should return without logging a launch.
-3. Preview each of the three actions. Check the script paths in the SSH terminal.
+2. Choose Refresh Pi and tap Cancel. The list should return without logging a launch.
+3. Preview each of the four actions. Check the script paths and the `quit` preview in the SSH terminal.
    OpenDash and the Pi should keep running.
 4. Stop with Ctrl+C. Run `/usr/bin/python3 ~/overlay-test/main.py` for live actions.
 5. Confirm Close Dash and verify that Zuko remains visible. Confirm Restart Dash
-   to relaunch OpenDash. Only confirm Restart Pi when you intend to reboot.
+   to relaunch OpenDash. Check that Dash output goes to its log and the overlay
+   terminal stays clear. Confirm Refresh Pi only when ready to update packages.
+6. Confirm Close Floating Button. Zuko should disappear while Dash keeps running.
 
 ### Application state
 

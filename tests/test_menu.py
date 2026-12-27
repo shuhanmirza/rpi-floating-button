@@ -25,7 +25,7 @@ class MenuTests(unittest.TestCase):
         close, first, last = MagicMock(), MagicMock(), MagicMock()
         cancel, confirm = MagicMock(), MagicMock()
         gtk.Button.side_effect = [close, cancel, confirm, first, last]
-        actions = (Action("Preview only"), Action("Restart Pi", "scripts/reboot.sh", True))
+        actions = (Action("Preview only"), Action("Refresh Pi", "scripts/refresh.sh", True))
         launch = MagicMock()
         window = MagicMock()
         repository = SimpleNamespace(Gtk=gtk, Pango=MagicMock())

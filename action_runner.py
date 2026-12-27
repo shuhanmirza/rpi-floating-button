@@ -12,6 +12,7 @@ class Action:
     name: str
     script: str | None = None
     confirm: bool = False
+    builtin: str | None = None
 
 
 def script_path(root, script):
@@ -39,12 +40,18 @@ def parse_actions(items, root):
         if not isinstance(name, str) or not name.strip():
             raise ValueError(f"{key}.name must be a nonempty string")
         for field in item:
-            if field not in {"name", "script", "confirm"}:
+            if field not in {"name", "script", "confirm", "builtin"}:
                 raise ValueError(f"unknown setting {key}.{field}")
         confirm = item.get("confirm", False)
         if type(confirm) is not bool:
             raise ValueError(f"{key}.confirm must be true or false")
         script = item.get("script")
+        builtin = item.get("builtin")
+        if "builtin" in item:
+            if builtin != "quit":
+                raise ValueError(f"{key}.builtin must be quit")
+            if "script" in item:
+                raise ValueError(f"{key} cannot specify both script and builtin")
         if "script" in item:
             if not isinstance(script, str):
                 raise ValueError(f"{key}.script must be a path")
@@ -52,7 +59,7 @@ def parse_actions(items, root):
                 script_path(root, script)
             except ValueError as error:
                 raise ValueError(f"{key}.script: {error}") from error
-        actions.append(Action(name.strip(), script, confirm))
+        actions.append(Action(name.strip(), script, confirm, builtin))
     return tuple(actions)
 
 

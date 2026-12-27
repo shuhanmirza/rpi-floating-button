@@ -18,6 +18,9 @@ actions:
   - name: Restart Dash
     script: scripts/restart-opendash.sh
     confirm: true
-  - name: Restart Pi
-    script: scripts/reboot.sh
+  - name: Refresh Pi
+    script: scripts/refresh.sh
+    confirm: true
+  - name: Close Floating Button
+    builtin: quit
     confirm: true
