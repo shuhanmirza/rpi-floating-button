@@ -1,4 +1,4 @@
-"""A draggable Wayland overlay with tap feedback for testing on the Pi."""
+"""A draggable Wayland button and touch action menu for the Pi."""
 
 from contextlib import suppress
 from dataclasses import dataclass
@@ -10,6 +10,8 @@ import re
 import signal
 import sys
 from tempfile import NamedTemporaryFile
+
+from action_menu import build_menu, menu_size, parse_actions
 
 
 SIZE = 56
@@ -29,12 +31,17 @@ class ButtonConfig:
     remember: bool = True
 
 
+@dataclass(frozen=True)
+class AppConfig:
+    button: ButtonConfig = ButtonConfig()
+    actions: tuple[str, ...] = ()
+
+
 def load_config(path):
-    """Read button settings once at startup, relative to the script."""
-    defaults = ButtonConfig()
+    """Read button and menu settings once at startup."""
     if not path.exists():
         print(f"No {path}. Using built-in button defaults.", file=sys.stderr)
-        return defaults
+        return AppConfig()
 
     try:
         import yaml
@@ -46,10 +53,14 @@ def load_config(path):
     except yaml.YAMLError as error:
         raise ValueError(f"invalid YAML: {error}") from error
     if data is None:
-        return defaults
+        return AppConfig()
     if not isinstance(data, dict) or not isinstance(data.get("button"), dict):
         raise ValueError("expected a button mapping")
-    button = data["button"]
+    return AppConfig(parse_button(path, data["button"]), parse_actions(data.get("actions", [])))
+
+
+def parse_button(path, button):
+    defaults = ButtonConfig()
     position = button.get("position", {})
     if not isinstance(position, dict):
         raise ValueError("button.position must be a mapping")
@@ -218,8 +229,8 @@ def select_display():
     os.environ["WAYLAND_DISPLAY"] = sockets[0]
 
 
-def render_buttons(config):
-    """Cache both tap states so dragging never reloads or rescales the logo."""
+def render_button(config):
+    """Cache the button so dragging never reloads or rescales the logo."""
     import cairo
     from gi.repository import Gdk, GdkPixbuf, GLib
 
@@ -234,42 +245,54 @@ def render_buttons(config):
         except GLib.Error as error:
             print(f"Using dots instead of {config.logo}: {error}", file=sys.stderr)
 
-    def render(rgb):
-        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
-        cr = cairo.Context(surface)
-        cr.arc(radius, radius, radius, 0, math.tau)
-        cr.set_source_rgb(*rgb)
-        cr.fill()
-        ink = 0.1 if sum(rgb) > 1.5 else 1.0
-        cr.set_source_rgba(ink, ink, ink, 0.32)
-        cr.arc(radius, radius, radius - 0.5, 0, math.tau)
-        cr.set_line_width(1)
-        cr.stroke()
-        if logo is not None:
-            # Keep opaque image corners inside the circular touch target.
-            cr.arc(radius, radius, radius - inset, 0, math.tau)
-            cr.clip()
-            x = (size - logo.get_width()) // 2
-            y = (size - logo.get_height()) // 2
-            Gdk.cairo_set_source_pixbuf(cr, logo, x, y)
-            cr.paint()
-        else:
-            cr.set_source_rgb(ink, ink, ink)
-            for offset in (-0.18, 0, 0.18):
-                cr.arc(radius + size * offset, radius, size * 0.055, 0, math.tau)
-                cr.fill()
-        return surface
-
     rgb = tuple(int(config.background[i:i + 2], 16) / 255 for i in (1, 3, 5))
-    return render(rgb), render((0.0, 0.48, 0.35))
+    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
+    cr = cairo.Context(surface)
+    cr.arc(radius, radius, radius, 0, math.tau)
+    cr.set_source_rgb(*rgb)
+    cr.fill()
+    ink = 0.1 if sum(rgb) > 1.5 else 1.0
+    cr.set_source_rgba(ink, ink, ink, 0.32)
+    cr.arc(radius, radius, radius - 0.5, 0, math.tau)
+    cr.set_line_width(1)
+    cr.stroke()
+    if logo is not None:
+        # Keep opaque image corners inside the circular touch target.
+        cr.arc(radius, radius, radius - inset, 0, math.tau)
+        cr.clip()
+        x = (size - logo.get_width()) // 2
+        y = (size - logo.get_height()) // 2
+        Gdk.cairo_set_source_pixbuf(cr, logo, x, y)
+        cr.paint()
+    else:
+        cr.set_source_rgb(ink, ink, ink)
+        for offset in (-0.18, 0, 0.18):
+            cr.arc(radius + size * offset, radius, size * 0.055, 0, math.tau)
+            cr.fill()
+    return surface
+
+
+def overlay_window(title):
+    from gi.repository import Gtk, GtkLayerShell
+
+    window = Gtk.Window()
+    window.set_title(title)
+    window.set_decorated(False)
+    window.set_visual(window.get_screen().get_rgba_visual())
+    GtkLayerShell.init_for_window(window)
+    GtkLayerShell.set_layer(window, GtkLayerShell.Layer.OVERLAY)
+    GtkLayerShell.set_keyboard_mode(window, GtkLayerShell.KeyboardMode.NONE)
+    GtkLayerShell.set_exclusive_zone(window, -1)
+    return window
 
 
 def main():
     config_path = Path(__file__).resolve().with_name("config.yaml")
     try:
-        config = load_config(config_path)
+        app = load_config(config_path)
     except (OSError, ValueError) as error:
         raise SystemExit(f"{config_path}: {error}") from None
+    config = app.button
     size = config.size
 
     # GTK chooses its display at import time.
@@ -288,30 +311,28 @@ def main():
     if not GtkLayerShell.is_supported():
         raise SystemExit("This display does not support Wayland layer shell.")
 
-    window = Gtk.Window()
-    window.set_title("Floating button")
-    window.set_decorated(False)
+    window = overlay_window("Floating button")
     window.set_app_paintable(True)
-    window.set_visual(window.get_screen().get_rgba_visual())
-
-    GtkLayerShell.init_for_window(window)
-    GtkLayerShell.set_layer(window, GtkLayerShell.Layer.OVERLAY)
-    GtkLayerShell.set_keyboard_mode(window, GtkLayerShell.KeyboardMode.NONE)
-    GtkLayerShell.set_exclusive_zone(window, -1)
     # Keep a fixed coordinate system during a drag. Only the button accepts input.
     for edge in (GtkLayerShell.Edge.TOP, GtkLayerShell.Edge.BOTTOM,
                  GtkLayerShell.Edge.LEFT, GtkLayerShell.Edge.RIGHT):
         GtkLayerShell.set_anchor(window, edge, True)
 
     # Derive hit testing before applying opacity, even for faint buttons.
-    buttons = render_buttons(config)
-    circle = Gdk.cairo_region_create_from_surface(buttons[0])
+    button = render_button(config)
+    circle = Gdk.cairo_region_create_from_surface(button)
     state_path = app_data_file()
     saved = load_position(state_path) if config.remember else None
     motion = ButtonMotion(saved, config)
     window.input_shape_combine_region(cairo.Region())
 
+    # With no anchors, labwc centers this separate, touch-only layer surface.
+    menu = overlay_window("Quick Actions")
+    build_menu(menu, app.actions)
+
     def place_button(previous):
+        if menu.get_visible():
+            return
         region = circle.copy()
         region.translate(*motion.position)
         window.input_shape_combine_region(region)
@@ -322,16 +343,23 @@ def main():
     def resized(widget, allocation):
         previous = motion.position
         motion.resize(allocation.width, allocation.height)
+        menu.set_size_request(*menu_size(allocation.width, allocation.height, len(app.actions)))
         place_button(previous)
 
-    taps = 0
+    def open_menu():
+        monitor = window.get_display().get_monitor_at_window(window.get_window())
+        GtkLayerShell.set_monitor(menu, monitor)
+        menu.show_all()
+        window.input_shape_combine_region(cairo.Region())
+        window.queue_draw_area(*motion.position, size, size)
 
     def draw(widget, cr):
         cr.set_operator(cairo.OPERATOR_CLEAR)
         cr.paint()
         cr.set_operator(cairo.OPERATOR_OVER)
-        cr.set_source_surface(buttons[taps % 2], *motion.position)
-        cr.paint_with_alpha(config.opacity)
+        if not menu.get_visible():
+            cr.set_source_surface(button, *motion.position)
+            cr.paint_with_alpha(config.opacity)
         return True
 
     def drag_update(gesture, dx, dy):
@@ -341,13 +369,10 @@ def main():
             place_button(previous)
 
     def drag_end(gesture, dx, dy):
-        nonlocal taps
         previous = motion.position
         origin = motion.origin
         if motion.end(dx, dy):
-            taps += 1
-            window.queue_draw_area(*motion.position, size, size)
-            print(f"Tap {taps}", flush=True)
+            open_menu()
         elif origin is not None:
             if previous != motion.position:
                 place_button(previous)
@@ -359,6 +384,7 @@ def main():
     touch.connect("drag-update", drag_update)
     touch.connect("drag-end", drag_end)
     touch.connect("cancel", lambda gesture, sequence: motion.cancel())
+    menu.connect("hide", lambda widget: place_button(motion.position))
     window.connect_after("size-allocate", resized)
     window.connect("draw", draw)
     window.connect("destroy", Gtk.main_quit)

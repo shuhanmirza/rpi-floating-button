@@ -15,7 +15,7 @@ class ConfigTests(unittest.TestCase):
 
     def read(self, text):
         self.path.write_text(text, encoding="utf-8")
-        return load_config(self.path)
+        return load_config(self.path).button
 
     def test_absolute_logo_color_and_opacity(self):
         config = self.read('button: {logo: /tmp/test.png, background: "#F8FAFC", opacity: 0.6}')
@@ -25,7 +25,7 @@ class ConfigTests(unittest.TestCase):
 
     def test_missing_and_partial_config(self):
         with redirect_stderr(io.StringIO()):
-            self.assertEqual(load_config(self.path), ButtonConfig())
+            self.assertEqual(load_config(self.path).button, ButtonConfig())
         self.assertEqual(self.read("button: {logo: null, size: 72}"), ButtonConfig(size=72))
 
     def test_relative_logo_is_resolved_beside_yaml(self):
@@ -68,3 +68,17 @@ button:
         for text in ("button: [", "button: []", "!!python/tuple [1, 2]"):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 self.read(text)
+
+    def test_actions_are_optional_and_ordered(self):
+        self.path.write_text("button: {}")
+        self.assertEqual(load_config(self.path).actions, ())
+        self.path.write_text("button: {}\nactions:\n  - name: Terminal\n  - name: '  Wi-Fi  '")
+        self.assertEqual(load_config(self.path).actions, ("Terminal", "Wi-Fi"))
+
+    def test_invalid_actions_point_to_yaml_entry(self):
+        for value in ("null", "{}", "false"):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "actions must be a list"):
+                self.read(f"button: {{}}\nactions: {value}")
+        for value in ("{}", "name: ''", "name: 123", "name: '  '", "Terminal"):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, r"actions\[1\].name"):
+                self.read(f"button: {{}}\nactions:\n  - name: First\n  - {value}")

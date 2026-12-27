@@ -9,3 +9,14 @@ button:
     x: null                  # null starts 16 px from the right edge
     y: 16                    # Distance from the top edge
     remember: true           # Restore the last drag instead of x and y
+
+# Preview only. Tapping a row prints its name to the terminal.
+actions:
+  - name: Open Terminal
+  - name: Close OpenDash
+  - name: Restart OpenDash
+  - name: Open File Manager
+  - name: Wi-Fi Settings
+  - name: Bluetooth Settings
+  - name: Restart Raspberry Pi
+  - name: Shut Down
