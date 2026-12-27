@@ -22,6 +22,18 @@ class MenuTests(unittest.TestCase):
         self.assertGreaterEqual(height, HEADER_HEIGHT + 4 * ROW_HEIGHT + FOOTER_HEIGHT)
         self.assertLess(height, 480)
 
+    def test_configuration_opens_over_quick_actions(self):
+        gtk, window, launch = MagicMock(), MagicMock(), MagicMock()
+        action = Action("Configure Dash", builtin="configure_dash")
+        repository = SimpleNamespace(Gtk=gtk, Pango=MagicMock(), GLib=MagicMock())
+        with patch.dict("sys.modules", {"gi": MagicMock(), "gi.repository": repository}):
+            build_menu(window, (action,), launch)
+        button = gtk.Button.return_value
+        _, click, selected = button.connect.call_args.args
+        click(button, selected)
+        window.hide.assert_not_called()
+        launch.assert_called_once_with(action)
+
     def test_fixed_header_and_confirmation_callbacks(self):
         # Exercise the event connections without requiring a Wayland display.
         gtk = MagicMock()

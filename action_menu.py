@@ -158,11 +158,16 @@ def build_menu(window, actions, launch, *, dev=False):
         pending = None
         pages.set_visible_child_name("list")
 
-    def accept(button):
-        action = pending
-        if action is not None:
+    def activate(action):
+        if action.builtin == "configure_dash":
+            reset(window)
+        else:
             window.hide()
-            launch(action)
+        launch(action)
+
+    def accept(button):
+        if pending is not None:
+            activate(pending)
 
     cancel.connect("clicked", reset)
     confirm.connect("clicked", accept)
@@ -175,8 +180,7 @@ def build_menu(window, actions, launch, *, dev=False):
             question.set_text(f"{action.name}?")
             pages.set_visible_child_name("confirm")
             return
-        window.hide()
-        launch(action)
+        activate(action)
 
     for action in actions:
         row = Gtk.Button()

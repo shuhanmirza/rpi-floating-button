@@ -8,8 +8,41 @@ The circular button sits above fullscreen OpenDash. Drag it anywhere on screen.
 Tap Zuko to open Quick Actions. Choose an action or tap × to dismiss the menu.
 Zuko returns to the same spot while the script runs in the background.
 **Start with `--dev` to preview actions without executing any scripts.**
-All four actions ask for confirmation. **Close ZukoPi** exits just the
+**Configure Dash** opens immediately and asks before saving changes.
+The other four actions ask before running. **Close ZukoPi** exits just the
 overlay for this session. The × in the header dismisses the menu.
+
+### Configure Dash
+
+While parked, tap **Configure Dash** above **Refresh Pi**. The editor runs as a
+separate Wayland overlay. Quick Actions stays open underneath. You can also
+preview the editor on its own with `python3 configure_dash.py --dev`.
+
+1. Tap **i** for the full key, value and explanation. The list shows the entries
+   present in `~/.config/openDsh/dash.conf` (or `$XDG_CONFIG_HOME/openDsh/dash.conf`).
+   Dash may use built-in defaults for settings it has never written.
+2. Tap a row and choose an option, or use the on-screen keyboard and tap
+   **Apply**. Highlighted rows have pending edits. Tap a changed row and
+   choose **Undo** to restore its original value.
+3. Tap **Close ×**. With no edits this returns directly to Quick Actions.
+   Otherwise review the old and new values, then choose **Keep editing**,
+   **Discard**, or **Save & Restart**. Preview mode never saves or restarts.
+
+Saving checks for concurrent edits, keeps unrelated changes, backs up the
+previous file as `dash.conf.bak` beside the original, replaces the file
+atomically and runs the existing Restart Dash script. If Dash changed the
+same setting, discard and reopen the editor to load the latest values.
+If restart fails, check `logs/opendash.log` and retry **Restart Dash**.
+
+The setting descriptions and controls follow
+[OpenDsh/dash at 2d56f99](https://github.com/openDsh/dash/tree/2d56f99cff5990e420297ca02e7cf45fe2aebb81).
+The startup window settings come from `src/dash.cpp`. Page and shortcut
+IDs come from `src/app/session.cpp`. See `src/app/config.cpp` and
+`include/app/config.hpp` for page settings, `src/app/arbiter.cpp` for writes,
+`src/app/services/server.cpp` for remote control, and the page widgets and
+tuner for slider ranges. Other builds may differ. Unrecognized keys remain
+available as raw Qt values. The editor leaves separate plugin and OpenAuto
+configuration files alone.
 
 ### Wi-Fi information
 
@@ -86,7 +119,7 @@ with your usual SSH address if needed.
 
 ```sh
 ssh shuhan@raspberrypi.local 'mkdir -p ~/overlay-test'
-scp -r main.py action_menu.py action_runner.py wifi_status.py config.yaml assets scripts start.sh autostart.py shortcut.py shuhan@raspberrypi.local:~/overlay-test/
+scp -r *.py config.yaml assets scripts start.sh shuhan@raspberrypi.local:~/overlay-test/
 ssh shuhan@raspberrypi.local
 ```
 
@@ -134,6 +167,8 @@ actions:
   - name: Restart Dash
     script: scripts/restart-opendash.sh
     confirm: true
+  - name: Configure Dash
+    builtin: configure_dash
   - name: Refresh Pi
     script: scripts/refresh.sh
     confirm: true
@@ -153,6 +188,7 @@ the selection. Set `confirm: true` to require a second tap.
 | --- | --- |
 | Close Dash | Sends TERM only to the user's matching `~/dash/bin/dash` process and waits up to five seconds. |
 | Restart Dash | Runs the close script, then launches `~/dash/bin/dash` from `~/dash`. It also works when OpenDash is closed. |
+| Configure Dash | Opens `configure_dash.py` over Quick Actions. Confirmed saves restart Dash. |
 | Refresh Pi | Runs `apt-get update -y`, `upgrade -y`, `dist-upgrade -y`, `autoremove -y` and `autoclean` in order. Stops on the first failed command. |
 | Close ZukoPi | Calls GTK's quit function in this instance. Leaves Dash running and keeps automatic startup enabled. |
 
@@ -180,13 +216,17 @@ package output to that terminal.
    the Wi-Fi name and IP with `nmcli device wifi list --rescan no` and
    `nmcli -g IP4.ADDRESS device show wlan0` (use your Wi-Fi interface name).
 2. Choose Refresh Pi and tap Cancel. The list should return without logging a launch.
-3. Preview each of the four actions. Check the script paths and the `quit` preview in the SSH terminal.
-   OpenDash and the Pi should keep running.
+3. Preview Configure Dash. Check **i**, edit a value, close and finish the
+   preview. The file and running Dash should be unchanged. Preview the other
+   actions and check the script paths and the `quit` preview in the SSH terminal.
 4. Stop with Ctrl+C. Run `/usr/bin/python3 ~/overlay-test/main.py` for live actions.
 5. Confirm Close Dash and verify that Zuko remains visible. Confirm Restart Dash
    to relaunch OpenDash. Check that Dash output goes to its log and the overlay
    terminal stays clear. Confirm Refresh Pi only when ready to update packages.
-6. Confirm Close ZukoPi. Zuko should disappear while Dash keeps running.
+6. In Configure Dash, try discarding a change. Then change one setting,
+   confirm **Save & Restart** and check that Dash restarts with the new value.
+   Reopen the editor to verify it persisted.
+7. Confirm Close ZukoPi. Zuko should disappear while Dash keeps running.
 
 ### Application state
 

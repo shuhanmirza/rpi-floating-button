@@ -18,6 +18,8 @@ actions:
   - name: Restart Dash
     script: scripts/restart-opendash.sh
     confirm: true
+  - name: Configure Dash
+    builtin: configure_dash
   - name: Refresh Pi
     script: scripts/refresh.sh
     confirm: true

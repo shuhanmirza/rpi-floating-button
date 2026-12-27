@@ -13,7 +13,7 @@ import sys
 from tempfile import NamedTemporaryFile
 
 from action_menu import build_menu, menu_size
-from action_runner import Action, parse_actions, run_action
+from action_runner import Action, launch_editor, parse_actions, run_action
 
 
 SIZE = 56
@@ -335,6 +335,9 @@ def main():
     menu = overlay_window("Quick Actions")
 
     def launch(action):
+        if action.builtin == "configure_dash":
+            launch_editor(menu, config_path.parent, dev=args.dev, schedule=GLib.timeout_add)
+            return
         if action.builtin == "quit":
             if args.dev:
                 print(f"[dev] {action.name} -> quit", flush=True)

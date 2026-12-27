@@ -48,8 +48,8 @@ def parse_actions(items, root):
         script = item.get("script")
         builtin = item.get("builtin")
         if "builtin" in item:
-            if builtin != "quit":
-                raise ValueError(f"{key}.builtin must be quit")
+            if builtin not in ("quit", "configure_dash"):
+                raise ValueError(f"{key}.builtin must be quit or configure_dash")
             if "script" in item:
                 raise ValueError(f"{key} cannot specify both script and builtin")
         if "script" in item:
@@ -76,6 +76,30 @@ def desktop_environment():
             if bus.is_socket():
                 env.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path={bus}")
     return env
+
+
+def launch_editor(menu, root, *, dev, schedule):
+    """Keep Quick Actions underneath the editor and restore it on child exit."""
+    command = [sys.executable, str(root / "configure_dash.py")]
+    if dev:
+        command.append("--dev")
+    try:
+        child = subprocess.Popen(command, cwd=root, stdin=subprocess.DEVNULL)
+    except OSError as error:
+        print(f"Cannot open Configure Dash: {error}", file=sys.stderr)
+        return
+    menu.set_sensitive(False)
+
+    def check_exit():
+        status = child.poll()
+        if status is None:
+            return True
+        menu.set_sensitive(True)
+        if status:
+            print(f"Configure Dash exited with status {status}", file=sys.stderr)
+        return False
+
+    schedule(150, check_exit)
 
 
 def run_action(action, root, *, dev, schedule):
