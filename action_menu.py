@@ -1,14 +1,17 @@
 """Touch-friendly action list. GTK is imported only when building the UI."""
 
+from wifi_status import watch_menu
+
 HEADER_HEIGHT = 64
 ROW_HEIGHT = 60
+FOOTER_HEIGHT = 60
 MENU_WIDTH = 340
 
 
 def menu_size(width, height, count):
     """Fit short lists to their contents and leave room around long lists."""
-    content_height = HEADER_HEIGHT + ROW_HEIGHT * max(1, count) + 12
-    return min(MENU_WIDTH, max(1, width - 32)), min(content_height, max(1, height * 3 // 4))
+    content_height = HEADER_HEIGHT + ROW_HEIGHT * max(1, count) + FOOTER_HEIGHT + 12
+    return min(MENU_WIDTH, max(1, width - 32)), min(content_height, max(1, height * 4 // 5))
 
 
 MENU_CSS = b"""
@@ -19,6 +22,13 @@ MENU_CSS = b"""
     color: #f7f9fc;
 }
 #quick-actions .heading { font-size: 21px; font-weight: bold; }
+#quick-actions #wifi-status {
+    border-top: 1px solid #424a56;
+    padding: 8px 6px 0;
+    font-size: 15px;
+}
+#quick-actions #wifi-status .key { color: #aebccc; }
+#quick-actions #wifi-status .value { color: #f7f9fc; font-weight: bold; }
 #quick-actions scrolledwindow, #quick-actions viewport {
     background: transparent;
     border: none;
@@ -58,7 +68,7 @@ MENU_CSS = b"""
 
 
 def build_menu(window, actions, launch, *, dev=False):
-    from gi.repository import Gtk, Pango
+    from gi.repository import GLib, Gtk, Pango
 
     window.set_name("quick-actions")
     window.set_resizable(False)
@@ -102,6 +112,28 @@ def build_menu(window, actions, launch, *, dev=False):
     pages.add_named(scroll, "list")
     rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
     scroll.add(rows)
+
+    # Keep connection details visible while the list scrolls.
+    footer = Gtk.Grid(column_spacing=12, row_spacing=3)
+    footer.set_name("wifi-status")
+    footer.set_size_request(-1, FOOTER_HEIGHT)
+    panel.pack_end(footer, False, False, 0)
+
+    def status_line(index, caption):
+        key = Gtk.Label(label=caption, xalign=0)
+        key.get_style_context().add_class("key")
+        value = Gtk.Label(xalign=1)
+        value.get_style_context().add_class("value")
+        value.set_hexpand(True)
+        value.set_single_line_mode(True)
+        value.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+        footer.attach(key, 0, index, 1, 1)
+        footer.attach(value, 1, index, 1, 1)
+        return value
+
+    network = status_line(0, "Wi-Fi")
+    ip = status_line(1, "IP address")
+    watch_menu(window, network, ip, GLib.idle_add)
 
     # Keep confirmation on the same layer so fullscreen OpenDash cannot cover it.
     prompt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)

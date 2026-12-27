@@ -11,6 +11,18 @@ Zuko returns to the same spot while the script runs in the background.
 All four actions ask for confirmation. **Close Floating Button** exits just the
 overlay for this session. The × in the header dismisses the menu.
 
+### Wi-Fi information
+
+The footer below the actions shows the connected Wi-Fi network name and
+the Pi's local IPv4 address on that wireless interface. It stays in place
+while you scroll. Reopen the menu to refresh both values, including in
+`--dev` mode.
+
+The overlay reads NetworkManager's cached Wi-Fi information with `nmcli`.
+It does not start a scan. **Not connected** means there is no active Wi-Fi
+network. **Unavailable** means the lookup failed or `nmcli` is missing.
+**No IPv4 address** means Wi-Fi is connected but has no IPv4 address yet.
+
 ### Start on boot with labwc
 
 Use the Pi's desktop account without sudo. For automatic updates, run these
@@ -56,7 +68,7 @@ with your usual SSH address if needed.
 
 ```sh
 ssh shuhan@raspberrypi.local 'mkdir -p ~/overlay-test'
-scp -r main.py action_menu.py action_runner.py config.yaml assets scripts shuhan@raspberrypi.local:~/overlay-test/
+scp -r main.py action_menu.py action_runner.py wifi_status.py config.yaml assets scripts shuhan@raspberrypi.local:~/overlay-test/
 ssh shuhan@raspberrypi.local
 ```
 
@@ -146,7 +158,9 @@ package output to that terminal.
 
 ### Verify while parked
 
-1. With `--dev`, tap Zuko. Check that the header reads **Preview**.
+1. With `--dev`, tap Zuko. Check that the header reads **Preview**. Compare
+   the Wi-Fi name and IP with `nmcli device wifi list --rescan no` and
+   `nmcli -g IP4.ADDRESS device show wlan0` (use your Wi-Fi interface name).
 2. Choose Refresh Pi and tap Cancel. The list should return without logging a launch.
 3. Preview each of the four actions. Check the script paths and the `quit` preview in the SSH terminal.
    OpenDash and the Pi should keep running.
