@@ -49,6 +49,14 @@ MENU_CSS = b"""
 #quick-actions button:active { background: #435d79; }
 #quick-actions #dismiss { padding: 0; font-size: 28px; border-radius: 24px; }
 #quick-actions scrollbar.vertical { background: transparent; }
+/* Keep the arrow buttons square without the action rows' side padding. */
+#quick-actions scrollbar.vertical button {
+    padding: 0;
+    margin: 0;
+    min-width: 36px;
+    min-height: 36px;
+    border-radius: 8px;
+}
 #quick-actions scrollbar.vertical slider {
     background: #8996a8;
     min-width: 5px;
