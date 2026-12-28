@@ -33,7 +33,7 @@ Only live [brightness control](#adjust-screen-brightness) requires `brightnessct
 For a fresh install, use a Git account with SSH access to the repository.
 
 ```sh
-git clone --branch develop git@github.com:shuhanmirza/rpi-floating-button.git
+git clone git@github.com:shuhanmirza/rpi-floating-button.git
 cd rpi-floating-button
 ```
 
