@@ -165,3 +165,94 @@ class PanelTests(unittest.TestCase):
             panel.status.set_text.assert_called_with(message)
             panel.slider.set_sensitive.assert_called_with(False)
             panel.row.set_sensitive.assert_called_with(False)
+
+    @patch("brightness.phase", return_value="dawn")
+    @patch("brightness.subprocess.run")
+    def test_auto_without_city_waits_for_selection_and_preview_is_isolated(self, run, phase):
+        from sunlight import City
+        save, picker = MagicMock(), MagicMock()
+        panel = BrightnessPanel(MagicMock(), dev=True, pick_city=picker, save=save)
+        panel.restore({}, (10, 35, 90))
+        panel.toggle(panel.auto)
+        self.assertFalse(panel.enabled)
+        self.glib.timeout_add_seconds.assert_not_called()
+        picker.call_args.args[0](City("Fairfax", 38.85, -77.31))
+        self.assertTrue(panel.enabled)
+        panel.status.set_text.assert_called_with("Dawn · 35%")
+        self.glib.timeout_add_seconds.assert_called_once_with(60, panel.tick)
+        panel.request(52)
+        panel.tick()
+        self.assertEqual(panel.current, 52)
+        phase.return_value = "day"
+        panel.tick()
+        self.assertEqual(panel.current, 90)
+        panel.set_city(City("London", 51.5, 0))
+        self.assertEqual(phase.call_args.args[0].name, "London")
+        run.assert_not_called()
+        save.assert_not_called()
+
+    @patch("brightness.phase", return_value="night")
+    @patch("brightness.Thread")
+    def test_startup_reads_first_then_sets_and_skips_repeated_writes(self, thread, phase):
+        save = MagicMock()
+        panel = BrightnessPanel(MagicMock(), dev=False, save=save)
+        city = {"name": "Fairfax", "latitude": 38.85, "longitude": -77.31}
+        panel.hardware.change = MagicMock(side_effect=[100, 15])
+        panel.restore({"city": city, "auto": True}, self.presets)
+        thread.call_args.kwargs["target"]()
+        panel.hardware.change.assert_called_once_with(None)
+        thread.call_args.kwargs["target"]()
+        for _ in range(10):
+            self.assertTrue(panel.tick())
+        self.assertEqual(thread.call_count, 2)
+        panel.hardware.change.assert_called_with(15)
+        save.assert_not_called()
+        panel.auto.get_active.return_value = False
+        panel.toggle(panel.auto)
+        save.assert_called_once_with({"city": city, "auto": False})
+        self.glib.source_remove.assert_called_once_with(self.glib.timeout_add_seconds.return_value)
+        self.assertFalse(panel.tick())
+        self.assertEqual(panel.current, 15)
+
+    @patch("brightness.phase", return_value="day")
+    def test_manual_hold_and_fade_cancellation(self, phase):
+        from sunlight import City
+        panel = BrightnessPanel(MagicMock(), dev=False)
+        panel.current = 100
+        panel.restore({}, self.presets)
+        panel.start = MagicMock(side_effect=panel.finish)
+        city = City("Fairfax", 38.85, -77.31)
+        panel.configure(city, True)
+        panel.start.assert_not_called()
+        phase.return_value = "evening"
+        panel.tick()
+        interval, step = self.glib.timeout_add.call_args.args
+        self.assertEqual(interval, 500)
+        for i in range(20):
+            self.assertEqual(step(), i < 19)
+        self.assertEqual(panel.current, 40)
+        phase.return_value = "night"
+        panel.tick()
+        self.glib.timeout_add.call_args.args[1]()
+        self.assertLess(panel.current, 40)
+        timer = panel.fade
+        panel.request(27)
+        self.glib.source_remove.assert_called_with(timer)
+        panel.flush()
+        panel.tick()
+        self.assertEqual(panel.current, 27)
+        panel.auto.set_label.assert_called_with("Auto hold")
+        panel.configure(city, False)
+        panel.configure(city, True)
+        self.assertEqual(panel.current, 15)
+
+    @patch("brightness.Thread")
+    def test_switching_off_during_discovery_prevents_write(self, thread):
+        panel = BrightnessPanel(MagicMock(), dev=False)
+        panel.hardware.change = MagicMock(return_value=80)
+        panel.restore({"city": {"name": "Paris", "latitude": 48.9, "longitude": 2.3},
+                       "auto": True}, self.presets)
+        panel.configure(panel.city, False)
+        thread.call_args.kwargs["target"]()
+        self.assertEqual(thread.call_count, 1)
+        self.assertEqual(panel.current, 80)

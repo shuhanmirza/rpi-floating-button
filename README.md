@@ -26,7 +26,7 @@ sudo apt install git util-linux coreutils procps python3-gi python3-gi-cairo \
   gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 python3-yaml librsvg2-common brightnessctl
 ```
 
-Only live [brightness control](#adjust-screen-brightness) requires `brightnessctl` and a Linux backlight device. The Wi-Fi footer uses NetworkManager’s `nmcli`. The rest of the menu works without either utility.
+Only live [brightness control](#adjust-screen-brightness) requires `brightnessctl` and a Linux backlight device. [Automatic brightness](#automatic-brightness) uses the Pi’s clock and the city list in `assets/`. It works offline with no extra packages or sensors. The Wi-Fi footer uses NetworkManager’s `nmcli`. The rest of the menu works without either utility.
 
 ### 2. Get the project
 
@@ -49,7 +49,7 @@ Close any running ZukoPi instance first. Start the preview from the project dire
 
 1. Look for Zuko near the top-right corner or at the last saved position. Drag the button and check that touches elsewhere still reach Dash.
 2. Tap Zuko. The centered menu should say **Preview**. Scroll the list and check the Wi-Fi footer.
-3. Open **Brightness**, tap **Night**, then drag the slider. Only the displayed percentage should change. Tap **Back**.
+3. Open **Brightness**, tap **Choose city** and search for a city. Enable **Auto** and check the displayed phase and percentage. Tap **Night**, then drag the slider. The physical backlight and saved brightness preferences should stay unchanged. Tap **Back**.
 4. Select **Restart Dash** and tap **Preview**. The terminal should print the script path while Dash keeps running.
 5. Tap **×** to dismiss the menu. Press **Ctrl+C** in the launching terminal to stop preview mode.
 
@@ -84,7 +84,7 @@ Tap Zuko to open **Quick Actions**. Dragging moves the button without opening th
 
 | Quick Action | When to use it | What happens |
 | --- | --- | --- |
-| **Brightness** | The screen is too bright or too dim. | Opens immediately. Drag the slider or tap a preset to change the hardware backlight. Dash stays open. |
+| **Brightness** | The screen is too bright or too dim. | Drag the slider, tap a preset or enable city-based automatic brightness. Dash stays open. |
 | **Close Dash** | You need the desktop. | Sends TERM to the current user’s matching Dash executable and waits up to five seconds. Zuko stays available. |
 | **Restart Dash** | Dash is stuck or closed. | Stops any matching instance and launches Dash from `~/dash`. |
 | **Reconnect Dongle** | Android Auto has lost its connection. | Cycles USB access for the expected dongle. Dash stays open. |
@@ -94,9 +94,9 @@ Tap Zuko to open **Quick Actions**. Dragging moves the button without opening th
 
 ### Adjust screen brightness
 
-Tap **Zuko → Brightness**. Choose **Night (15%)**, **Evening (40%)** or **Day (100%)**, or drag the slider from **5% to 100%**. Changes apply as you adjust the level. **Back** returns to Quick Actions and **×** closes the menu. Both keep the new level.
+Tap **Zuko → Brightness**. Choose **Night (15%)**, **Evening (40%)** or **Day (100%)**, or drag the slider from **5% to 100%**. Changes apply as you adjust the level. **Back** returns to Quick Actions and **×** closes the menu. Neither stops automatic adjustments.
 
-ZukoPi reads the first device in the `backlight` class when you open the panel. It uses that device for changes, even if OpenDash’s brightness button does nothing. It leaves `dash.conf` alone and does not apply a preset at startup. Other software or the OS may change the level after a restart.
+ZukoPi reads the first device in the `backlight` class when you open the panel or start with Auto enabled. It uses that device for changes, even if OpenDash’s brightness button does nothing. It leaves `dash.conf` alone. With Auto off, startup leaves the level alone.
 
 **Read-only check** — run as the desktop user. On a Pi with the original Touch Display, the device might be named `10-0045`.
 
@@ -111,6 +111,23 @@ brightnessctl -c backlight set 40%
 ```
 
 If this only works with `sudo`, check `id -nG` and `ls -l /sys/class/backlight/*/brightness`. On Bookworm, the `brightness-udev` rules normally grant write access to the `video` group when the device appears. If your desktop user is missing from that group, run `sudo usermod -aG video "$USER"` as that user. Reboot after installing the rules or changing membership, then retry without `sudo`. Always launch ZukoPi as the desktop user.
+
+### Automatic brightness
+
+Auto starts off. While parked, open **Brightness → Choose city**, type a name on the touchscreen and tap a result. For example, search for `Fairfax VA` and choose **Fairfax, VA, US**. Check the state or country before selecting. If a town is missing, use a nearby city. Tap **Auto off** to turn it on. If you tap Auto before choosing a city, selecting a result enables it and **Cancel** leaves it off.
+
+ZukoPi applies the current preset when enabled, when the city changes with Auto on and at startup with Auto on. It checks the sun’s position every minute while running, even with the menu closed. Scheduled transitions fade over about ten seconds. The times are approximate and assume an accurate Pi clock.
+
+| Time at the selected city | Displayed phase | Default level |
+| --- | --- | --- |
+| 30 minutes before sunrise until sunrise | Dawn | Evening preset, 40% |
+| Sunrise until 30 minutes before sunset | Day | 100% |
+| Last 30 minutes before sunset | Evening | 40% |
+| Sunset until 30 minutes before sunrise | Night | 15% |
+
+- **Auto hold** appears when you use a preset or the slider with Auto on. Your adjustment lasts until the next phase or ZukoPi restart. Switch Auto off and back on to resume immediately.
+- **Auto off** stops scheduled changes and keeps the current level. The city stays selected. To change it, tap the city name.
+- Live mode saves the selected city, coordinates and toggle locally under `brightness` in `app-data.json`. It never sends the search or location to a service. Preview reads these preferences but keeps changes in memory. The selected city remains fixed when you travel.
 
 ### Change Dash settings
 
@@ -156,6 +173,10 @@ flowchart TD
     App --> Menu["Quick Actions"]
     Menu --> Wifi["Wi-Fi and IPv4"]
     Menu --> Brightness["Brightness"]
+    Brightness <--> State
+    Cities["Offline city list"] --> Brightness
+    Brightness --> Auto["Auto · 60-second clock check"]
+    Auto -->|Phase changes| Brightness
     Brightness -->|Live only| Backlight["brightnessctl · display backlight"]
     Menu --> Runner["Action runner"]
     Runner --> Scripts["Bash scripts"]
@@ -178,8 +199,10 @@ Running [main.py](main.py) directly bypasses both the Git update and the launche
 | Component | Responsibility |
 | --- | --- |
 | [main.py](main.py) | Loads YAML, finds the Wayland display and draws a cached button with Cairo. Only the button’s circular region accepts touches on the transparent overlay. |
-| [action_menu.py](action_menu.py) | Switches between the action list, brightness controls and confirmation page. The header and footer stay fixed while the action list scrolls. |
-| [brightness.py](brightness.py) | Validates presets and runs one backlight command at a time off the GTK thread. During a drag, only the most recent pending level is kept. |
+| [action_menu.py](action_menu.py) | Switches between the action list, brightness controls and confirmation page. The Wi-Fi footer hides on the brightness page to make room for Auto and city selection. |
+| [brightness.py](brightness.py) | Manages the Auto timer, manual override and fades. It runs one backlight command at a time off the GTK thread and keeps only the latest pending slider level. |
+| [sunlight.py](sunlight.py) | Searches the local city list and calculates daylight now and 30 minutes ahead using UTC, latitude and longitude. This also works across midnight and daylight saving changes. |
+| [city_picker.py](city_picker.py) and [touch_keyboard.py](touch_keyboard.py) | Load the city list on a worker thread and offer fullscreen search using the same keyboard as Configure Dash. |
 | [wifi_status.py](wifi_status.py) | Queries `nmcli` on a worker thread and sends results to GTK. It ignores stale results from earlier menu openings. |
 | [action_runner.py](action_runner.py) | Validates actions, starts scripts in separate processes and checks their exit status through the GTK event loop. The menu stays disabled underneath the editor until it exits. |
 | [configure_dash.py](configure_dash.py) | Runs the fullscreen editor in its own process, handles touch input and launches the restart script after a confirmed write. |
@@ -239,7 +262,7 @@ Edit the existing entry under `actions` to change the preset percentages. If you
     presets: {night: 15, evening: 40, day: 100}
 ```
 
-Each percentage must be a whole number from 5 to 100. Omitted presets use the defaults above. The lower limit helps prevent accidentally turning the backlight off.
+Each percentage must be a whole number from 5 to 100. Omitted presets use the defaults above. The lower limit helps prevent accidentally turning the backlight off. Auto uses the same three presets, including `evening` at dawn. If you define multiple Brightness actions, Auto starts with the first action’s presets and uses the most recently opened set for subsequent transitions.
 
 ### Add a Quick Action
 
@@ -275,6 +298,8 @@ Restart in preview mode and check the printed path. In live mode, confirming the
 | The shortcut appears to do nothing | Check `logs/startup.log` and whether ZukoPi is already running. Rerun the installer after moving the project. |
 | Red button with no actions | Check that `config.yaml` exists beside `main.py`. A missing or unreadable logo alone displays three dots. Run a preview in a terminal to see configuration errors. |
 | Brightness controls are disabled | Check the [backlight and permissions](#adjust-screen-brightness). If `/sys/class/backlight/` is empty, this control cannot dim that display. After fixing access, close and reopen Brightness to retry. |
+| Auto changes too early or late | Check `date -u` after a cold boot and verify the selected city. **Auto hold** means a manual adjustment is active. Toggle Auto off and on to reset it. |
+| City list unavailable or **Unsaved** appears | Copy [cities.tsv.gz](assets/cities.tsv.gz) into `assets/` if missing. For **Unsaved**, check write access to the project directory and valid JSON in `app-data.json`. See the terminal or `logs/startup.log` for details. |
 | The percentage changes but the screen stays bright | Check whether the title says **Brightness preview**. In live mode, compare the device listed by `brightnessctl -c backlight info` with your panel. |
 | Wi-Fi says **Unavailable** | Check `nmcli device wifi list --rescan no`. **Not connected** means no active Wi-Fi network. **No IPv4 address** means the connected interface has no IPv4 address yet. |
 | Dash does not restart | Check `test -x ~/dash/bin/dash` and `logs/opendash.log`. The previous configuration from the last editor save is in `dash.conf.bak`. |
@@ -312,13 +337,15 @@ Run the suite from the repository root with Python 3.10+, PyYAML, Git and Bash.
 python3 -m unittest discover -s tests
 ```
 
-The tests use temporary directories, mock USB devices and stand-in commands. Brightness tests cover preset validation, device selection, rapid slider movement, preview isolation and permission failures. They do not require GTK, a Pi, `brightnessctl` or a running OpenDash instance.
+The tests use temporary directories, mock USB devices and stand-in commands. Brightness tests cover preset validation, device selection, rapid slider movement, preview isolation, permission failures, city search, seasonal daylight, saved preferences, fades and manual overrides. They do not require GTK, a Pi, `brightnessctl` or a running OpenDash instance.
 
-For changes that affect the touchscreen, also check a preview on the Pi. Test dragging, tap-through outside the button, scrolling, confirmation cancellation and editor discard. Then verify the changed action in live mode while parked. For brightness, try all three presets, drag the slider and reopen the panel. Compare the final percentage with `brightnessctl -c backlight info` and restore your preferred level. Keep this README in sync with the behavior you ship.
+For changes that affect the touchscreen, also check a preview on the Pi. Test dragging, tap-through outside the button, scrolling, confirmation cancellation and editor discard. Then verify the changed action in live mode while parked. For brightness, try all three presets, drag the slider and reopen the panel. Enable Auto, restart ZukoPi and compare the restored phase and percentage with `brightnessctl -c backlight info`. Check that a manual adjustment holds across a minute check within the same phase. Restore your preferred mode and level. Keep this README in sync with the behavior you ship.
 
 ## Acknowledgments
 
 I used ChatGPT to help design ZukoPi, write and debug the code, develop tests, and prepare this documentation.
+
+The [offline city list](assets/cities.tsv.gz) contains 23,527 places from [GeoNames](https://www.geonames.org/) via [cities15000](https://github.com/river-jade/cities15000), © GeoNames, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). This compressed extract sorts places by population and keeps ASCII names, country codes, US state codes and coordinates rounded to three decimals. Duplicate labels include coordinates. The daylight calculation follows [NOAA’s solar position equations](https://www.gml.noaa.gov/grad/solcalc/solareqns.PDF).
 
 ## License
 

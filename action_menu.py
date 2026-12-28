@@ -53,6 +53,24 @@ MENU_CSS = b"""
 #quick-actions .level { font-size: 21px; font-weight: bold; }
 #quick-actions button.preset { padding: 0; font-size: 16px; }
 #quick-actions button.preset.selected { background: #305273; color: #ffffff; }
+#quick-actions button.auto, #quick-actions button.city { padding: 0 8px; font-size: 16px; }
+#quick-actions button.auto:checked { background: #236457; color: #ffffff; }
+#quick-actions button.city { color: #afd8ff; }
+#city-picker, #city-picker viewport { background: #191d24; color: #f7f9fc; font-size: 18px; }
+#city-picker button, #city-picker entry {
+    background: #293240;
+    color: #f7f9fc;
+    border: none;
+    border-radius: 9px;
+    box-shadow: none;
+    text-shadow: none;
+    min-height: 46px;
+    min-width: 0;
+    padding: 0 10px;
+}
+#city-picker entry { background: #10141b; }
+#city-picker button.key { padding: 0; font-size: 20px; }
+#city-picker button:active { background: #4576a2; }
 #quick-actions scale trough, #quick-actions scale highlight {
     min-height: 8px;
     border: none;
@@ -86,7 +104,7 @@ MENU_CSS = b"""
 """
 
 
-def build_menu(window, actions, launch, *, dev=False):
+def build_menu(window, actions, launch, *, dev=False, pick_city=None, settings=None, save=None):
     from gi.repository import GLib, Gtk, Pango
 
     window.set_name("quick-actions")
@@ -175,17 +193,21 @@ def build_menu(window, actions, launch, *, dev=False):
     def reset(widget):
         nonlocal pending
         pending = None
+        footer.show()
         title.set_text("Preview" if dev else "Quick Actions")
         pages.set_visible_child_name("list")
 
-    if any(action.builtin == "brightness" for action in actions):
-        brightness = BrightnessPanel(reset, dev=dev)
+    first = next((action for action in actions if action.builtin == "brightness"), None)
+    if first:
+        brightness = BrightnessPanel(reset, dev=dev, pick_city=pick_city, save=save)
         pages.add_named(brightness.page, "brightness")
+        brightness.restore(settings, first.presets)
 
     def activate(action):
         nonlocal pending
         if action.builtin == "brightness":
             pending = None
+            footer.hide()
             title.set_text("Brightness preview" if dev else "Brightness")
             pages.set_visible_child_name("brightness")
             brightness.open(action.presets)

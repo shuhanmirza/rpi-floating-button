@@ -14,6 +14,7 @@ from tempfile import NamedTemporaryFile
 
 from action_menu import build_menu, menu_size
 from action_runner import Action, launch_editor, parse_actions, run_action
+from city_picker import choose_city
 
 
 SIZE = 56
@@ -114,6 +115,16 @@ def read_app_data(path):
     return data
 
 
+def brightness_settings(path):
+    try:
+        return read_app_data(path).get("brightness", {})
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as error:
+        print(f"Ignoring brightness settings at {path}: {error}", file=sys.stderr)
+        return {}
+
+
 def load_position(path):
     try:
         try:
@@ -153,11 +164,13 @@ def update_app_data(path, **changes):
             temp.flush()
             os.fsync(temp.fileno())
         os.replace(temp.name, path)
+        return True
     except (OSError, ValueError, TypeError) as error:
         if temp is not None:
             with suppress(OSError):
                 os.unlink(temp.name)
         print(f"Could not save app data at {path}: {error}", file=sys.stderr)
+        return False
 
 
 def save_position(path, position):
@@ -346,7 +359,15 @@ def main():
             return
         run_action(action, config_path.parent, dev=args.dev, schedule=GLib.timeout_add)
 
-    build_menu(menu, app.actions, launch, dev=args.dev)
+    def pick_city(selected):
+        picker = overlay_window("Choose a city")
+        monitor = menu.get_display().get_monitor_at_window(menu.get_window())
+        GtkLayerShell.set_monitor(picker, monitor)
+        choose_city(picker, selected, args.dev)
+
+    build_menu(menu, app.actions, launch, dev=args.dev, pick_city=pick_city,
+               settings=brightness_settings(state_path),
+               save=lambda data: update_app_data(state_path, brightness=data))
 
     def place_button(previous):
         if menu.get_visible():
