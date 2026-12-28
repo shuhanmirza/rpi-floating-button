@@ -4,7 +4,13 @@
 
 ZukoPi puts a draggable button above fullscreen [OpenDash](https://github.com/openDsh/dash) on a Raspberry Pi touchscreen. Tap Zuko to restart Dash, reconnect a wireless Android Auto dongle, edit Dash settings or find the Pi’s IP address. The desktop sidebar can stay hidden and the keyboard can stay at home.
 
-[Quick start](#quick-start) · [Use cases](#use-cases) · [Architecture](#architecture) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting) · [Development](#development)
+[Demo](#demo) · [Quick start](#quick-start) · [Use cases](#use-cases) · [Architecture](#architecture) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting) · [Development](#development)
+
+## Demo
+
+[![Zuko moves across Android Auto, then opens the scrollable Quick Actions menu](assets/zukopi-preview.gif)](assets/zukopi-demo.mp4)
+
+[Watch the full demo (31 seconds, MP4)](assets/zukopi-demo.mp4) to see how to reposition Zuko and close OpenDash while keeping the floating button on the Pi desktop.
 
 ## Quick start
 

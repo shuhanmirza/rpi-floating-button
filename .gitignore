@@ -1,6 +1,9 @@
 # Local image generation output. The button logo lives in assets/.
 /generated_images/
 
+# Keep the unmasked screen recording local. The README uses the copy in assets/.
+/zukopi-demo-final.mp4
+
 # Local application state
 /app-data.json
 /.app-data-*.tmp
