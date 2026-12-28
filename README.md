@@ -9,8 +9,26 @@ Tap Zuko to open Quick Actions. Choose an action or tap × to dismiss the menu.
 Zuko returns to the same spot while the script runs in the background.
 **Start with `--dev` to preview actions without executing any scripts.**
 **Configure Dash** opens immediately and asks before saving changes.
-The other four actions ask before running. **Close ZukoPi** exits just the
+The other actions ask before running. **Close ZukoPi** exits just the
 overlay for this session. The × in the header dismisses the menu.
+
+### Reconnect Dongle
+
+While parked, tap **Reconnect Dongle** and confirm. Keep the dongle in the
+same USB port (`1-1.1`). ZukoPi checks for `WirelessDongle` with USB ID
+`18d1:2d00` or `18d1:4ee1` and remembers its serial only for this run.
+It disables USB access for that device, leaves the hub powered and waits
+five seconds before checking the port again. If the same dongle remains
+disabled, ZukoPi restores access. It waits up to 15 more seconds for
+authorized Android accessory mode (`18d1:2d00`). OpenDash stays running.
+
+To test from the project directory with Android Auto connected, run
+`bash scripts/reconnect-dongle.sh`. Check that the phone reconnects in
+OpenDash. The script verifies USB mode only. The menu writes its result to
+`logs/reconnect-dongle.log`. Both entry points use `sudo -n tee` to write
+the device's `authorized` setting, so the desktop user needs permission to
+do that without a password prompt. If the dongle stays offline, unplug it
+and plug it back into the same port.
 
 ### Configure Dash
 
@@ -167,6 +185,9 @@ actions:
   - name: Restart Dash
     script: scripts/restart-opendash.sh
     confirm: true
+  - name: Reconnect Dongle
+    script: scripts/reconnect-dongle.sh
+    confirm: true
   - name: Configure Dash
     builtin: configure_dash
   - name: Refresh Pi
@@ -188,6 +209,7 @@ the selection. Set `confirm: true` to require a second tap.
 | --- | --- |
 | Close Dash | Sends TERM only to the user's matching `~/dash/bin/dash` process and waits up to five seconds. |
 | Restart Dash | Runs the close script, then launches `~/dash/bin/dash` from `~/dash`. It also works when OpenDash is closed. |
+| Reconnect Dongle | Cycles USB access for the wireless Android Auto dongle on port `1-1.1`. |
 | Configure Dash | Opens `configure_dash.py` over Quick Actions. Confirmed saves restart Dash. |
 | Refresh Pi | Runs `apt-get update -y`, `upgrade -y`, `dist-upgrade -y`, `autoremove -y` and `autoclean` in order. Stops on the first failed command. |
 | Close ZukoPi | Calls GTK's quit function in this instance. Leaves Dash running and keeps automatic startup enabled. |

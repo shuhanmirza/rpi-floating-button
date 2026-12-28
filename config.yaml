@@ -18,6 +18,9 @@ actions:
   - name: Restart Dash
     script: scripts/restart-opendash.sh
     confirm: true
+  - name: Reconnect Dongle
+    script: scripts/reconnect-dongle.sh
+    confirm: true
   - name: Configure Dash
     builtin: configure_dash
   - name: Refresh Pi
