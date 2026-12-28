@@ -6,6 +6,8 @@ from pathlib import Path
 import subprocess
 import sys
 
+from brightness import parse_presets
+
 
 @dataclass(frozen=True)
 class Action:
@@ -13,6 +15,7 @@ class Action:
     script: str | None = None
     confirm: bool = False
     builtin: str | None = None
+    presets: tuple[int, ...] = ()
 
 
 def script_path(root, script):
@@ -40,7 +43,7 @@ def parse_actions(items, root):
         if not isinstance(name, str) or not name.strip():
             raise ValueError(f"{key}.name must be a nonempty string")
         for field in item:
-            if field not in {"name", "script", "confirm", "builtin"}:
+            if field not in {"name", "script", "confirm", "builtin", "presets"}:
                 raise ValueError(f"unknown setting {key}.{field}")
         confirm = item.get("confirm", False)
         if type(confirm) is not bool:
@@ -48,8 +51,8 @@ def parse_actions(items, root):
         script = item.get("script")
         builtin = item.get("builtin")
         if "builtin" in item:
-            if builtin not in ("quit", "configure_dash"):
-                raise ValueError(f"{key}.builtin must be quit or configure_dash")
+            if builtin not in ("quit", "configure_dash", "brightness"):
+                raise ValueError(f"{key}.builtin must be quit, configure_dash or brightness")
             if "script" in item:
                 raise ValueError(f"{key} cannot specify both script and builtin")
         if "script" in item:
@@ -59,7 +62,12 @@ def parse_actions(items, root):
                 script_path(root, script)
             except ValueError as error:
                 raise ValueError(f"{key}.script: {error}") from error
-        actions.append(Action(name.strip(), script, confirm, builtin))
+        presets = ()
+        if builtin == "brightness":
+            presets = parse_presets(item.get("presets", {}), f"{key}.presets")
+        elif "presets" in item:
+            raise ValueError(f"{key}.presets requires builtin: brightness")
+        actions.append(Action(name.strip(), script, confirm, builtin, presets))
     return tuple(actions)
 
 

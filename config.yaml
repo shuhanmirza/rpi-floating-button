@@ -10,8 +10,11 @@ button:
     y: 16                    # Distance from the top edge
     remember: true           # Restore the last drag instead of x and y
 
-# Run main.py --dev to preview these actions without launching scripts.
+# Run main.py --dev to preview actions without running scripts or changing brightness.
 actions:
+  - name: Brightness
+    builtin: brightness
+    presets: {night: 15, evening: 40, day: 100}  # Percent, 5–100
   - name: Close Dash
     script: scripts/close-opendash.sh
     confirm: true

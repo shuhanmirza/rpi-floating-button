@@ -2,7 +2,7 @@
 
 <img align="right" src="assets/zuko.png" width="96" alt="Zuko, a white cat with a black patch over one ear">
 
-ZukoPi puts a draggable button above fullscreen [OpenDash](https://github.com/openDsh/dash) on a Raspberry Pi touchscreen. Tap Zuko to restart Dash, reconnect a wireless Android Auto dongle, edit Dash settings or find the Pi’s IP address. The desktop sidebar can stay hidden and the keyboard can stay at home.
+ZukoPi puts a draggable button above fullscreen [OpenDash](https://github.com/openDsh/dash) on a Raspberry Pi touchscreen. Tap Zuko to dim the screen, restart Dash, reconnect a wireless Android Auto dongle, edit Dash settings or find the Pi’s IP address. The desktop sidebar can stay hidden and the keyboard can stay at home.
 
 [Demo](#demo) · [Quick start](#quick-start) · [Use cases](#use-cases) · [Architecture](#architecture) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting) · [Development](#development)
 
@@ -23,10 +23,10 @@ Run the setup commands **on the Pi as the desktop user**, locally or over SSH. S
 ```sh
 sudo apt update
 sudo apt install git util-linux coreutils procps python3-gi python3-gi-cairo \
-  gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 python3-yaml librsvg2-common
+  gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 python3-yaml librsvg2-common brightnessctl
 ```
 
-The Wi-Fi footer also uses NetworkManager’s `nmcli`. If it is unavailable, the rest of the menu still works.
+Only live [brightness control](#adjust-screen-brightness) requires `brightnessctl` and a Linux backlight device. The Wi-Fi footer uses NetworkManager’s `nmcli`. The rest of the menu works without either utility.
 
 ### 2. Get the project
 
@@ -49,10 +49,11 @@ Close any running ZukoPi instance first. Start the preview from the project dire
 
 1. Look for Zuko near the top-right corner or at the last saved position. Drag the button and check that touches elsewhere still reach Dash.
 2. Tap Zuko. The centered menu should say **Preview**. Scroll the list and check the Wi-Fi footer.
-3. Select **Restart Dash** and tap **Preview**. The terminal should print the script path while Dash keeps running.
-4. Tap **×** to dismiss the menu. Press **Ctrl+C** in the launching terminal to stop preview mode.
+3. Open **Brightness**, tap **Night**, then drag the slider. Only the displayed percentage should change. Tap **Back**.
+4. Select **Restart Dash** and tap **Preview**. The terminal should print the script path while Dash keeps running.
+5. Tap **×** to dismiss the menu. Press **Ctrl+C** in the launching terminal to stop preview mode.
 
-Preview skips action scripts, simulates **Close ZukoPi** and opens **Configure Dash** without saving or restarting Dash. Dragging can still update the saved button position.
+Preview skips action scripts, simulates **Brightness** and **Close ZukoPi** and opens **Configure Dash** without saving or restarting Dash. Dragging can still update the saved button position.
 
 ### 4. Enable live actions and startup
 
@@ -81,14 +82,35 @@ The installers manage separate entries. Disabling either leaves the running over
 
 Tap Zuko to open **Quick Actions**. Dragging moves the button without opening the menu. The **×** in the menu header dismisses the list and returns Zuko to the same spot.
 
-| Quick Action | When to use it | What happens after confirmation |
+| Quick Action | When to use it | What happens |
 | --- | --- | --- |
+| **Brightness** | The screen is too bright or too dim. | Opens immediately. Drag the slider or tap a preset to change the hardware backlight. Dash stays open. |
 | **Close Dash** | You need the desktop. | Sends TERM to the current user’s matching Dash executable and waits up to five seconds. Zuko stays available. |
 | **Restart Dash** | Dash is stuck or closed. | Stops any matching instance and launches Dash from `~/dash`. |
 | **Reconnect Dongle** | Android Auto has lost its connection. | Cycles USB access for the expected dongle. Dash stays open. |
 | **Configure Dash** | You want to change a setting without a keyboard. | Opens immediately. Only a confirmed save writes changes and restarts Dash. |
 | **Refresh Pi** | You have time, power and a network connection for system updates. | Updates packages and removes unused dependencies. |
 | **Close ZukoPi** | You want the whole screen for Dash. | Exits the overlay for this session. Reopen it from the desktop shortcut or with `bash start.sh`. |
+
+### Adjust screen brightness
+
+Tap **Zuko → Brightness**. Choose **Night (15%)**, **Evening (40%)** or **Day (100%)**, or drag the slider from **5% to 100%**. Changes apply as you adjust the level. **Back** returns to Quick Actions and **×** closes the menu. Both keep the new level.
+
+ZukoPi reads the first device in the `backlight` class when you open the panel. It uses that device for changes, even if OpenDash’s brightness button does nothing. It leaves `dash.conf` alone and does not apply a preset at startup. Other software or the OS may change the level after a restart.
+
+**Read-only check** — run as the desktop user. On a Pi with the original Touch Display, the device might be named `10-0045`.
+
+```sh
+brightnessctl -c backlight info
+```
+
+**Live check** — while parked, note the original percentage, then try the following without `sudo`. Restore your preferred level afterward.
+
+```sh
+brightnessctl -c backlight set 40%
+```
+
+If this only works with `sudo`, check `id -nG` and `ls -l /sys/class/backlight/*/brightness`. On Bookworm, the `brightness-udev` rules normally grant write access to the `video` group when the device appears. If your desktop user is missing from that group, run `sudo usermod -aG video "$USER"` as that user. Reboot after installing the rules or changing membership, then retry without `sudo`. Always launch ZukoPi as the desktop user.
 
 ### Change Dash settings
 
@@ -133,6 +155,8 @@ flowchart TD
     App <--> State["app-data.json"]
     App --> Menu["Quick Actions"]
     Menu --> Wifi["Wi-Fi and IPv4"]
+    Menu --> Brightness["Brightness"]
+    Brightness -->|Live only| Backlight["brightnessctl · display backlight"]
     Menu --> Runner["Action runner"]
     Runner --> Scripts["Bash scripts"]
     Runner --> Editor["Configure Dash"]
@@ -154,7 +178,8 @@ Running [main.py](main.py) directly bypasses both the Git update and the launche
 | Component | Responsibility |
 | --- | --- |
 | [main.py](main.py) | Loads YAML, finds the Wayland display and draws a cached button with Cairo. Only the button’s circular region accepts touches on the transparent overlay. |
-| [action_menu.py](action_menu.py) | Builds the centered menu and confirmation page. The header and footer stay fixed while the action list scrolls. |
+| [action_menu.py](action_menu.py) | Switches between the action list, brightness controls and confirmation page. The header and footer stay fixed while the action list scrolls. |
+| [brightness.py](brightness.py) | Validates presets and runs one backlight command at a time off the GTK thread. During a drag, only the most recent pending level is kept. |
 | [wifi_status.py](wifi_status.py) | Queries `nmcli` on a worker thread and sends results to GTK. It ignores stale results from earlier menu openings. |
 | [action_runner.py](action_runner.py) | Validates actions, starts scripts in separate processes and checks their exit status through the GTK event loop. The menu stays disabled underneath the editor until it exits. |
 | [configure_dash.py](configure_dash.py) | Runs the fullscreen editor in its own process, handles touch input and launches the restart script after a confirmed write. |
@@ -204,6 +229,18 @@ ZukoPi saves the last drag in the Git-ignored `app-data.json` beside `main.py`. 
 
 To reset the position, stop ZukoPi and remove just the `position` field, leaving `{}` if it was the only field. Older installations can still load `position.json` when `app-data.json` is absent. The next saved drag writes the new file.
 
+### Brightness presets
+
+Edit the existing entry under `actions` to change the preset percentages. If you maintain a custom action list, add this item where you want the control to appear.
+
+```yaml
+  - name: Brightness
+    builtin: brightness
+    presets: {night: 15, evening: 40, day: 100}
+```
+
+Each percentage must be a whole number from 5 to 100. Omitted presets use the defaults above. The lower limit helps prevent accidentally turning the backlight off.
+
 ### Add a Quick Action
 
 The `actions` list controls menu order. For a simple example, create `scripts/log-uptime.sh` with the following contents.
@@ -227,7 +264,7 @@ Restart in preview mode and check the printed path. In live mode, confirming the
 
 - Use trusted scripts that finish without terminal input. The runner invokes `/bin/bash` as the desktop user with the project root as its working directory.
 - Script paths must be relative `.sh` paths inside `scripts/`. The runner checks them at startup and again before launch.
-- Each row needs a nonempty `name`. Choose `script` or a built-in action (`builtin: configure_dash` or `builtin: quit`). A name alone logs the selection.
+- Each row needs a nonempty `name`. Choose `script` or a built-in action (`builtin: brightness`, `builtin: configure_dash` or `builtin: quit`). A name alone logs the selection.
 - Set `confirm: true` to require a second tap. Without it the action runs immediately.
 
 ## Troubleshooting
@@ -237,12 +274,14 @@ Restart in preview mode and check the printed path. In live mode, confirming the
 | No Wayland socket over SSH | Log into the graphical desktop as the same user. ZukoPi selects a single Wayland socket automatically. If it lists several, choose the correct one, for example `WAYLAND_DISPLAY=wayland-0 /usr/bin/python3 main.py --dev`. |
 | The shortcut appears to do nothing | Check `logs/startup.log` and whether ZukoPi is already running. Rerun the installer after moving the project. |
 | Red button with no actions | Check that `config.yaml` exists beside `main.py`. A missing or unreadable logo alone displays three dots. Run a preview in a terminal to see configuration errors. |
+| Brightness controls are disabled | Check the [backlight and permissions](#adjust-screen-brightness). If `/sys/class/backlight/` is empty, this control cannot dim that display. After fixing access, close and reopen Brightness to retry. |
+| The percentage changes but the screen stays bright | Check whether the title says **Brightness preview**. In live mode, compare the device listed by `brightnessctl -c backlight info` with your panel. |
 | Wi-Fi says **Unavailable** | Check `nmcli device wifi list --rescan no`. **Not connected** means no active Wi-Fi network. **No IPv4 address** means the connected interface has no IPv4 address yet. |
 | Dash does not restart | Check `test -x ~/dash/bin/dash` and `logs/opendash.log`. The previous configuration from the last editor save is in `dash.conf.bak`. |
 | Android Auto stays offline | Check `logs/reconnect-dongle.log`, then `lsusb -t` and the physical port. If needed, unplug the dongle and reconnect it to the same port. |
 | Refresh Pi stops | Read `logs/refresh.log` for the failed command. Use the interactive update procedure if sudo requires a password. |
 
-Logs live under the project directory. Desktop and login launches append to `logs/startup.log`. Restart Dash, Reconnect Dongle and Refresh Pi replace their respective logs on each menu run.
+Logs live under the project directory. Desktop and login launches append to `logs/startup.log`. Brightness failures appear there or in the launching terminal with the prefix `Brightness:`. Restart Dash, Reconnect Dongle and Refresh Pi replace their respective logs on each menu run.
 
 ## Development
 
@@ -263,7 +302,7 @@ cd ~/overlay-test
 /usr/bin/python3 main.py --dev
 ```
 
-This directory has its own saved position and logs. A live run still controls the same OpenDash installation, USB device and operating system.
+This directory has its own saved position and logs. A live run still controls the same display backlight, OpenDash installation, USB device and operating system.
 
 ### Run the tests
 
@@ -273,9 +312,9 @@ Run the suite from the repository root with Python 3.10+, PyYAML, Git and Bash.
 python3 -m unittest discover -s tests
 ```
 
-The tests use temporary directories, mock USB devices and stand-in commands. They do not require GTK, a Pi or a running OpenDash instance.
+The tests use temporary directories, mock USB devices and stand-in commands. Brightness tests cover preset validation, device selection, rapid slider movement, preview isolation and permission failures. They do not require GTK, a Pi, `brightnessctl` or a running OpenDash instance.
 
-For changes that affect the touchscreen, also check a preview on the Pi. Test dragging, tap-through outside the button, scrolling, confirmation cancellation and editor discard. Then verify the changed action in live mode while parked. Keep this README in sync with the behavior you ship.
+For changes that affect the touchscreen, also check a preview on the Pi. Test dragging, tap-through outside the button, scrolling, confirmation cancellation and editor discard. Then verify the changed action in live mode while parked. For brightness, try all three presets, drag the slider and reopen the panel. Compare the final percentage with `brightnessctl -c backlight info` and restore your preferred level. Keep this README in sync with the behavior you ship.
 
 ## Acknowledgments
 

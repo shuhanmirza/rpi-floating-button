@@ -290,7 +290,7 @@ def overlay_window(title):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dev", action="store_true", help="Preview selections without running scripts")
+    parser.add_argument("--dev", action="store_true", help="Simulate actions, including brightness changes")
     args = parser.parse_args()
     config_path = Path(__file__).resolve().with_name("config.yaml")
     try:

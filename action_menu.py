@@ -1,5 +1,6 @@
 """Touch-friendly action list. GTK is imported only when building the UI."""
 
+from brightness import BrightnessPanel
 from wifi_status import watch_menu
 
 HEADER_HEIGHT = 64
@@ -49,6 +50,24 @@ MENU_CSS = b"""
 #quick-actions #confirm:active { background: #812536; }
 #quick-actions .question { font-size: 18px; }
 #quick-actions #dismiss { padding: 0; font-size: 28px; border-radius: 24px; }
+#quick-actions .level { font-size: 21px; font-weight: bold; }
+#quick-actions button.preset { padding: 0; font-size: 16px; }
+#quick-actions button.preset.selected { background: #305273; color: #ffffff; }
+#quick-actions scale trough, #quick-actions scale highlight {
+    min-height: 8px;
+    border: none;
+    border-radius: 4px;
+    background: #424a56;
+}
+#quick-actions scale highlight { background: #80bdfa; }
+#quick-actions scale slider {
+    min-width: 30px;
+    min-height: 30px;
+    margin: -11px;
+    background: #f7f9fc;
+    border: none;
+    border-radius: 50%;
+}
 #quick-actions scrollbar.vertical { background: transparent; }
 /* Keep the arrow buttons square without the action rows' side padding. */
 #quick-actions scrollbar.vertical button {
@@ -156,9 +175,21 @@ def build_menu(window, actions, launch, *, dev=False):
     def reset(widget):
         nonlocal pending
         pending = None
+        title.set_text("Preview" if dev else "Quick Actions")
         pages.set_visible_child_name("list")
 
+    if any(action.builtin == "brightness" for action in actions):
+        brightness = BrightnessPanel(reset, dev=dev)
+        pages.add_named(brightness.page, "brightness")
+
     def activate(action):
+        nonlocal pending
+        if action.builtin == "brightness":
+            pending = None
+            title.set_text("Brightness preview" if dev else "Brightness")
+            pages.set_visible_child_name("brightness")
+            brightness.open(action.presets)
+            return
         if action.builtin == "configure_dash":
             reset(window)
         else:
